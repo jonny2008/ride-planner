@@ -6,7 +6,7 @@ Read `README.md` for how the app works and how to run it. `npm test` runs every 
 
 - Ask as little as possible. Make the sensible choice, do the work, and say what you chose.
 - Ask only when a step can't be undone, costs money, shares something outside the project, or changes what the app is for. Put everything into one question.
-- Run the tests before pushing. Tag each version that is handed over, such as `v0.2.0`.
+- Run the tests before pushing. Raise the version in `package.json` for each version handed over, and name it in the commit message.
 
 ## Rules to keep
 
