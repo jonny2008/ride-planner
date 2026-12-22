@@ -1,0 +1,18 @@
+# Working on Ride Planner
+
+Read `README.md` for how the app works and how to run it. `npm test` runs every test.
+
+## How the owner wants work done
+
+- Ask as little as possible. Make the sensible choice, do the work, and say what you chose.
+- Ask only when a step can't be undone, costs money, shares something outside the project, or changes what the app is for. Put everything into one question.
+- Run the tests before pushing. Tag each version that is handed over, such as `v0.2.0`.
+
+## Rules to keep
+
+- Never commit keys, calendars, rides or other personal data. Test data is made up.
+- The planning rules in `shared/engine.js` build the week. The AI only suggests changes, and the rider presses Apply.
+- Garmin data goes to an AI only when the rider has switched it on for that company, and never to a service marked `garmin: false` in `server/providers.js`. The server checks this before every request.
+- Never use Garmin data to test, evaluate or train an AI.
+- No Strava data. Its terms don't allow AI use.
+- Don't host the app for other people. Garmin personal keys are for their owner only.
