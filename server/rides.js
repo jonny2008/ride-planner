@@ -1,8 +1,9 @@
 // Rides and training load. Load is on the usual scale where one hour flat out at FTP is 100.
 import FitModule from 'fit-file-parser';
-import { unzipSync } from 'fflate';
+import { gunzipSync, unzipSync } from 'fflate';
 import { addDays, clamp } from '../shared/engine.js';
 import { UserError } from './errors.js';
+import { readTrack } from './tracks.js';
 
 const FitParser = FitModule.default ?? FitModule;
 const num = v => Number.isFinite(+v) && v !== null && v !== '' ? +v : null;
@@ -16,7 +17,7 @@ export function withLoad(ride, profile) {
   else if (ride.hr && profile.maxHr) { i = clamp(ride.hr / (profile.maxHr * .9), .4, 1.05); by = 'heart rate'; }
   else if (ride.effort) { i = { easy: .6, steady: .72, hard: .87 }[ride.effort]; by = 'how it felt'; }
   const load = i == null && ride.tss ? ride.tss : hours * (i ?? .65) ** 2 * 100;
-  return { ...ride, date: ride.start.slice(0, 10), load: Math.round(load), by: i == null && ride.tss ? 'Garmin' : by, hard: ride.effort === 'hard' || (i ?? 0) >= .8 && min >= 25 };
+  return { ...ride, date: ride.start.slice(0, 10), load: Math.round(load), by: i == null && ride.tss ? { garmin: 'Garmin', intervals: 'intervals.icu' }[ride.source] ?? 'the file' : by, hard: ride.effort === 'hard' || (i ?? 0) >= .8 && min >= 25 };
 }
 
 export function loadSummary(rides, today) {
@@ -24,6 +25,16 @@ export function loadSummary(rides, today) {
   const week = sum(-7, 0), usual = Math.round(sum(-35, -7) / 4);
   const enough = rides.some(r => r.date <= addDays(today, -21)) && usual > 0;
   return { week, usual, state: !enough ? null : week > usual * 1.3 ? 'heavy' : week < usual * .7 ? 'light' : 'usual' };
+}
+
+// Any ride file. The name only decides between the text formats, so a wrong one does no harm.
+export async function readRideFile(buffer, name = '') {
+  let bytes = buffer;
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    if (bytes.length < 18 || bytes.readUInt32LE(bytes.length - 4) > 60e6) throw new UserError('That file is too large.');
+    try { bytes = Buffer.from(gunzipSync(new Uint8Array(bytes))); } catch { throw new UserError('That .gz file couldn’t be opened.'); }
+  }
+  return /^\s*(\ufeff)?\s*</.test(bytes.subarray(0, 200).toString('utf8')) || /\.(tcx|gpx)(\.gz)?$/i.test(name) ? readTrack(bytes.toString('utf8')) : readFit(bytes);
 }
 
 export async function readFit(buffer) {
@@ -46,6 +57,7 @@ export async function readFit(buffer) {
 
 export function rideFromFit(fit) {
   const s = fit.sessions?.[0], start = s && new Date(s.start_time ?? s.timestamp), sec = num(s?.total_timer_time) ?? num(s?.total_elapsed_time);
+  if (/strava/i.test(fit.file_ids?.[0]?.manufacturer ?? fit.file_id?.manufacturer ?? '')) throw new UserError('That ride was recorded by Strava, whose terms don’t allow its data in an app with AI.');
   if (!s || isNaN(start) || !sec) throw new UserError('That file has no finished activity in it.');
   const powers = (fit.records ?? []).map(r => num(r.power));
   return {

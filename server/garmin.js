@@ -12,7 +12,7 @@ const num = v => v != null && Number.isFinite(+v) ? +v : null;
 async function call(path, auth, method = 'GET') {
   let res;
   try { res = await fetch(BASE + path, { method, headers: { Accept: method === 'POST' ? '*/*' : 'application/json', Authorization: auth }, signal: AbortSignal.timeout(30e3) }); } catch { throw new UserError('Garmin didn’t answer. Try again in a few minutes.', 502); }
-  if (res.status === 401 || res.status === 403) throw new UserError('Garmin didn’t accept the key. It may have expired, so make a new one.', 401, 'garmin_auth');
+  if (res.status === 401 || res.status === 403) throw new UserError('Garmin didn’t accept the key. It may have expired, so make a new one.', 401, 'source_auth');
   if (res.status === 429) throw new UserError('Garmin asked for a pause. Try again later.', 429);
   if (!res.ok) throw new UserError(`Garmin returned an error (${res.status}).`, 502);
   return res.text();
@@ -49,23 +49,16 @@ export function readActivities(v) {
   }).filter(Boolean);
 }
 
-export async function sync(store, key, today) {
-  if (!key) throw new UserError('Add your Garmin key in Settings first.');
-  const t = await token(key), last = store.getDoc('garmin', {}), from = addDays(today, last.ok ? -7 : -180);
-  const nights = [], hrvs = [];
-  for (const [a, b] of last.ok ? [[-7, 0]] : [[-27, 0], [-55, -28], [-83, -56]]) { // Garmin answers up to about a month at a time
+export async function sync({ store, today, first }) {
+  const t = await token(store.secrets().garmin), nights = [], hrv = [], rides = [];
+  for (const [a, b] of first ? [[-27, 0], [-55, -28], [-83, -56]] : [[-7, 0]]) { // Garmin answers up to about a month at a time
     nights.push(...readSleep(await json(`/sleep-service/sleep/dailySleepSummariesByDate?startDate=${addDays(today, a)}&endDate=${addDays(today, b)}`, t)));
-    hrvs.push(...readHrv(await json(`/hrv-service/hrv/daily/${addDays(today, a)}/${addDays(today, b)}`, t)));
+    hrv.push(...readHrv(await json(`/hrv-service/hrv/daily/${addDays(today, a)}/${addDays(today, b)}`, t)));
   }
-  nights.forEach(x => store.setWellness(x.date, x)); hrvs.forEach(x => store.setWellness(x.date, x));
-  let rides = 0;
   for (let start = 0; start < 1000; start += 50) {
-    const page = await json(`/activitylist-service/activities/search/activities?start=${start}&limit=50&startDate=${from}&endDate=${today}`, t);
-    const list = readActivities(page);
-    for (const r of list) if (store.addRide(r).added) rides++;
+    const page = await json(`/activitylist-service/activities/search/activities?start=${start}&limit=50&startDate=${addDays(today, first ? -180 : -7)}&endDate=${today}`, t);
+    rides.push(...readActivities(page));
     if ((Array.isArray(page) ? page : page?.activityList ?? page?.activities ?? []).length < 50) break;
   }
-  const result = { ok: Date.now(), tried: Date.now(), nights: nights.length, hrv: hrvs.length, rides, error: null };
-  store.setDoc('garmin', result);
-  return result;
+  return { rides, nights, hrv };
 }

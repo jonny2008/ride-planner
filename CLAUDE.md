@@ -14,5 +14,6 @@ Read `README.md` for how the app works and how to run it. `npm test` runs every 
 - The planning rules in `shared/engine.js` build the week. The AI only suggests changes, and the rider presses Apply.
 - Garmin data goes to an AI only when the rider has switched it on for that company, and never to a service marked `garmin: false` in `server/providers.js`. The server checks this before every request.
 - Never use Garmin data to test, evaluate or train an AI.
-- No Strava data. Its terms don't allow AI use.
+- Every other connected service follows the same rule, for its own switch. `server/sources.js` lists them. A service marked `ai: 'never'` only shapes the plan. Check a service's current terms on AI before adding it.
+- No Strava data. Its terms don't allow AI use. That includes Strava data arriving through another service or in a file Strava made.
 - Don't host the app for other people. Garmin personal keys are for their owner only.

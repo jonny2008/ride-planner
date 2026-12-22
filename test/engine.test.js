@@ -3,6 +3,8 @@ import test from 'node:test';
 import * as E from '../shared/engine.js';
 import { sunTimes } from '../shared/sun.js';
 
+process.env.TZ = 'Europe/London'; // the made-up days are in British time
+
 export function week(over = {}) {
   const dates = Array.from({ length: 7 }, (_, i) => E.addDays('2027-01-18', i));
   const ev = { 1: [[540, 720], [780, 900]], 2: [[600, 660], [840, 1020]], 3: [[540, 780], [840, 1020, true]], 4: [[660, 780], [1140, 1320]], 5: [[840, 1080]], 6: [[780, 960]] };

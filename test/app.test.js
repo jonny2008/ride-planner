@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { gzipSync } from 'node:zlib';
 import test, { after, before } from 'node:test';
 import { createApp } from '../server/app.js';
 import { applyChanges } from '../server/change.js';
@@ -8,9 +13,11 @@ import { PROVIDERS, provider } from '../server/providers.js';
 import { eventsFor } from '../server/calendar.js';
 import { readActivities, readHrv, readSleep } from '../server/garmin.js';
 import { icsFor, zwoFor } from '../server/files.js';
-import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit, readFit, withLoad } from '../server/rides.js';
+import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit, readFit, readRideFile, withLoad } from '../server/rides.js';
 import { freshState, openStore } from '../server/store.js';
 import { readForecast } from '../server/weather.js';
+
+process.env.TZ = 'Europe/London'; // the made-up days are in British time
 
 const now = new Date(2027, 0, 19, 7, 30); // a Tuesday
 const ICS = `BEGIN:VCALENDAR
@@ -148,40 +155,40 @@ test('Garmin answers are read whatever they are wrapped in', () => {
   assert.equal(a.length, 2); assert.deepEqual([a[0].start, a[0].min, a[0].km, a[0].bike, a[1].bike], ['2027-01-18T13:00', 60, 30.1, true, false]);
 });
 test('keys are never sent to the page or put in an export', async () => {
-  store.setSecret('groq', 'ak-secret'); const s = await call('keys', { garmin: 'gk-secret' }); assert.ok(s.garmin.key && s.ai.options.find(o => o.id === 'groq').key);
+  store.setSecret('groq', 'ak-secret'); const s = await call('sources/garmin', { key: 'gk-secret' }); store.setSecret('polar', { client: 'c', secret: 'x-secret', access: 'a-secret' }); assert.ok(s.sources[0].on && s.ai.options.find(o => o.id === 'groq').key);
   for (const p of ['settings', 'view', 'export', 'rides']) assert.ok(!(await (await fetch(base + '/api/' + p)).text()).includes('secret'), p);
-  await call('keys', { garmin: '' }); store.setSecret('groq', '');
+  for (const k of ['garmin', 'groq', 'polar']) store.setSecret(k, '');
 });
 test('forecast', () => assert.deepEqual(readForecast({ daily: { time: ['2027-01-20'], precipitation_sum: [7], precipitation_hours: [3], temperature_2m_max: [1] } }), { '2027-01-20': { rain: true, ice: true } }));
 
 test('Garmin data reaches the AI only while sharing is on', async () => {
   await call('wipe', { sure: true });
   await change({ op: 'profile', ftp: 250 }, { op: 'add_goal', type: 'hours', target: 6 }, { op: 'finish_setup' });
-  store.setWellness('2027-01-19', { sleep: 3.3, hrv: 'low', ms: 41 });
+  store.setNight('garmin', '2027-01-19', { sleep: 3.3, hrv: 'low', ms: 41 });
   for (let i = 1; i < 40; i++) store.addRide({ source: 'garmin', ext: 'g' + i, start: `${new Date(Date.UTC(2027, 0, 19 - i)).toISOString().slice(0, 10)}T17:00`, name: 'Secret Garmin loop', sport: 'cycling', bike: true, min: 61, hr: 150, np: 211, best20: 263 });
   await call('rides', { date: '2027-01-17', time: '08:00', min: 45, name: 'Typed ride' });
   const sent = () => JSON.stringify(aiSaw.messages), data = () => JSON.parse(aiSaw.messages.at(-1).content[0].text.split('\n')[1]);
   aiAnswer = { reply: 'Your HRV was 41.', changes: [] };
   let v = await call('chat', { text: 'one' });
-  assert.equal(v.sharing, false); assert.ok(v.check.score < 45); // the rider's own screen still uses it
+  assert.deepEqual(v.withheld, ['Garmin']); assert.ok(v.check.score < 45); // the rider's own screen still uses it
   for (const w of ['Secret Garmin loop', '3.3', '211', '"low"']) assert.ok(!sent().includes(w), w);
   assert.ok(sent().includes('Typed ride')); assert.equal(data().recovery_out_of_100, null); assert.equal(data().recent_rides[0].planned, undefined);
   assert.ok(data().this_week.days.filter(d => d.ridden_minutes).length === 0);
-  assert.equal((await call('garmin/ai', { on: true })).garmin.sharing, true);
+  assert.equal((await call('sources/garmin/ai', { on: true })).sources[0].sharing, true);
   await call('chat', { text: 'two' }); assert.ok(sent().includes('Secret Garmin loop') && sent().includes('one')); assert.ok(data().fitness.fitness > 0);
-  assert.equal((await call('garmin/ai', { on: 'yes' })).garmin.sharing, false);
+  assert.equal((await call('sources/garmin/ai', { on: 'yes' })).sources[0].sharing, false);
   await call('chat', { text: 'three' });
   for (const w of ['Secret Garmin loop', 'two', 'HRV was 41']) assert.ok(!sent().includes(w), w);
   // Switching off while an answer is on its way drops that answer.
-  await call('garmin/ai', { on: true });
+  await call('sources/garmin/ai', { on: true });
   const real = aiAnswer; let go; aiAnswer = new Promise(ok => { go = ok; });
-  const wait = call('chat', { text: 'four' }); await new Promise(ok => setTimeout(ok, 50)); await call('garmin/ai', { on: false }); go(real);
+  const wait = call('chat', { text: 'four' }); await new Promise(ok => setTimeout(ok, 50)); await call('sources/garmin/ai', { on: false }); go(real);
   assert.equal((await wait).status, 409); assert.ok(!(await call('view')).messages.some(m => m.text === 'four'));
   aiAnswer = real;
   // Disconnecting removes everything that came from Garmin, and nothing else.
-  assert.equal((await call('garmin', undefined, 'DELETE')).garmin.stored, false);
+  assert.equal((await call('sources/garmin', undefined, 'DELETE')).sources[0].stored, false);
   const r = await call('rides'); assert.deepEqual(r.rides.map(x => x.name), ['Typed ride']);
-  v = await call('view'); assert.deepEqual([v.sharing, v.check.score, v.messages.length, v.goals.length], [null, null, 0, 1]);
+  v = await call('view'); assert.deepEqual([v.withheld.length, v.check.score, v.messages.length, v.goals.length], [0, null, 0, 1]);
 });
 test('Garmin numbers never move into a ride marked as something else', () => {
   store.addRide({ source: 'garmin', ext: 'z', start: '2027-01-10T10:00', name: 'G', bike: true, min: 60, np: 222, best20: 270 });
@@ -211,19 +218,19 @@ test('downloads for the trainer and the calendar', async () => {
 
 test('sharing Garmin data is agreed per company, and never with one that may train on it', async () => {
   await call('wipe', { sure: true }); await change({ op: 'finish_setup' });
-  store.setWellness('2027-01-19', { sleep: 3.3, hrv: 'low', ms: 41 });
+  store.setNight('garmin', '2027-01-19', { sleep: 3.3, hrv: 'low', ms: 41 });
   for (const p of PROVIDERS) store.setSecret(p.secret, 'k');
   aiAnswer = { reply: 'You slept 3.3 hours.', changes: [] };
   const sent = () => JSON.stringify(aiSaw.messages);
-  await call('ai', { provider: 'groq' }); await call('garmin/ai', { on: true });
+  await call('ai', { provider: 'groq' }); await call('sources/garmin/ai', { on: true });
   await call('chat', { text: 'one' }); assert.equal(aiSaw.provider.id, 'groq'); assert.equal(aiSaw.key, 'k'); assert.ok(sent().includes('3.3'));
   for (const id of ['gemini', 'openrouter', 'mistral']) {
-    const s = await call('ai', { provider: id }); assert.equal(s.garmin.sharing, false); assert.equal((await call('garmin/ai', { on: true })).status, 400);
-    store.setDoc('garminAi', { on: true, who: provider(id).who, from: 0 }); // even if the setting were forced on
+    const s = await call('ai', { provider: id }); assert.equal(s.sources[0].sharing, false); assert.equal((await call('sources/garmin/ai', { on: true })).status, 400);
+    store.setDoc('sharing', { on: ['garmin'], ever: ['garmin'], who: provider(id).who, from: 0 }); // even if the setting were forced on
     await call('chat', { text: 'two' }); assert.equal(aiSaw.provider.id, id); assert.ok(!sent().includes('3.3'), id); assert.ok(!sent().includes('one'), id);
   }
-  assert.equal((await call('ai', { provider: 'claude-haiku' })).garmin.sharing, false); await call('garmin/ai', { on: true });
-  assert.equal((await call('ai', { provider: 'claude-opus' })).garmin.sharing, true); // same company, same agreement
+  assert.equal((await call('ai', { provider: 'claude-haiku' })).sources[0].sharing, false); await call('sources/garmin/ai', { on: true });
+  assert.equal((await call('ai', { provider: 'claude-opus' })).sources[0].sharing, true); // same company, same agreement
   await call('chat', { text: 'three' }); assert.ok(sent().includes('3.3'));
   store.setDoc('ai', { provider: 'openai' }); // changed behind the settings page's back
   await call('chat', { text: 'four' }); assert.ok(!sent().includes('3.3') && !sent().includes('three'));
@@ -254,4 +261,116 @@ test('every AI service: request, answer, second try and errors', async () => {
   }
   console.error = log; for (const p of others) delete process.env[`RIDE_PLANNER_${p.id.toUpperCase()}_URL`]; stub.close(); stub.closeAllConnections();
   assert.throws(() => readAnswer('null'), /couldn’t be read/);
+});
+
+// ---- Connected services
+const stubServer = async handler => { const seen = [], s = http.createServer((q, r) => { let b = ''; q.on('data', d => { b += d; }).on('end', () => { const url = new URL(q.url, 'http://x'); seen.push({ method: q.method, path: url.pathname, query: url.searchParams, headers: q.headers, body: b }); const a = handler(q.method, url, b, q) ?? [404, '']; r.writeHead(a[0], { 'content-type': 'application/json' }); r.end(typeof a[1] === 'string' ? a[1] : JSON.stringify(a[1])); }); }); await new Promise(ok => s.listen(0, '127.0.0.1', ok)); s.unref(); return { seen, url: `http://127.0.0.1:${s.address().port}`, close: () => { s.close(); s.closeAllConnections(); } }; };
+const src = (s, id) => s.sources.find(x => x.id === id);
+const signIn = async id => { const { url } = await call('sources/' + id, { client: 'cid', secret: 'shh' }), u = new URL(url); assert.match(u.searchParams.get('redirect_uri'), new RegExp(`^http://localhost:\\d+/connect/${id}$`)); assert.equal(u.searchParams.get('state').length, 8); return u.searchParams.get('state'); };
+const settled = async id => { for (let i = 0; i < 100; i++) { const s = src(await call('settings'), id); if (!s.busy && (s.ok || s.error)) return s; await new Promise(ok => setTimeout(ok, 20)); } throw new Error('never settled'); };
+
+test('intervals.icu: Strava and Garmin rides are refused, and only sessions sent from here are touched', async () => {
+  await call('wipe', { sure: true }); await change({ op: 'profile', ftp: 250 }, { op: 'add_goal', type: 'hours', target: 6 }, { op: 'finish_setup' });
+  let ok = true;
+  const ride = (id, source, day, more) => ({ id, source, start_date_local: `2027-01-${day}T10:00:00`, name: 'From ' + source, type: 'Ride', moving_time: 3600, distance: 30000, icu_weighted_avg_watts: 222, icu_training_load: 80, average_heartrate: 140, ...more });
+  const stub = await stubServer((m, u) => !ok ? [401, {}] : u.pathname.endsWith('/activities') ? [200, [ride('i1', 'STRAVA', 10, { _note: 'STRAVA activities are not available via the API' }), ride('i2', 'GARMIN_CONNECT', 11), ride('i3', undefined, 12), ride('i4', 'WAHOO', 13), ride('i5', 'UPLOAD', 14), ride('i6', 'STRAVA', 15)]] : [200, {}]);
+  process.env.RIDE_PLANNER_INTERVALS_URL = stub.url;
+  ok = false; assert.equal((await call('sources/intervals', { key: 'bad' })).status, 401); assert.equal(store.secrets().intervals, undefined);
+  ok = true; assert.ok(src(await call('sources/intervals', { key: ' good ' }), 'intervals').on);
+  assert.equal(stub.seen.at(-1).headers.authorization, 'Basic ' + Buffer.from('API_KEY:good').toString('base64'));
+  let s = src(await call('sources/intervals/sync', {}), 'intervals'); assert.deepEqual([s.rides, s.left], [2, 4]);
+  assert.deepEqual((await call('rides')).rides.map(r => r.name), ['From UPLOAD', 'From WAHOO']);
+  // Wahoo rides shape the plan but stay out of the chat, even with sharing on.
+  aiAnswer = { reply: 'ok', changes: [] }; await call('chat', { text: 'one' }); assert.ok(!JSON.stringify(aiSaw.messages).includes('From UPLOAD'));
+  await call('ai', { provider: 'groq' }); await call('sources/intervals/ai', { on: true }); await call('chat', { text: 'two' });
+  const sent = JSON.stringify(aiSaw.messages); assert.ok(sent.includes('From UPLOAD') && !sent.includes('WAHOO') && !sent.includes('STRAVA'));
+  assert.deepEqual((await call('rides')).rides.map(r => r.hidden), [false, true]);
+  // Sending the plan.
+  stub.seen.length = 0; const out = await call('send', {}), post = stub.seen.find(x => x.method === 'POST'), gone = stub.seen.find(x => x.method === 'PUT');
+  assert.equal(post.path, '/athlete/0/events/bulk'); assert.equal(post.query.get('upsert'), 'true');
+  const events = JSON.parse(post.body); assert.equal(out.sent.count, events.length); assert.ok(events.length > 4);
+  for (const e of events) { assert.match(e.external_id, /^ride-planner-2027-01-\d\d$/); assert.ok(e.start_date_local >= '2027-01-19'); assert.match(e.description, /^(- \d+m \d+-\d+%\n?)+$/); }
+  assert.equal(gone.path, '/athlete/0/events/bulk-delete'); for (const e of JSON.parse(gone.body)) assert.match(e.external_id, /^ride-planner-/);
+  assert.equal(events.length + JSON.parse(gone.body).length, 13); // Tuesday to the end of next week
+  // A ride the rider removes stays removed.
+  const id = (await call('rides')).rides[0].id; await call('rides/' + id, undefined, 'DELETE'); await call('sources/intervals/sync', {}); assert.equal((await call('rides')).rides.length, 1);
+  await call('sources/intervals', undefined, 'DELETE'); assert.equal((await call('rides')).rides.length, 0); assert.equal(store.messages().length, 0);
+  delete process.env.RIDE_PLANNER_INTERVALS_URL; stub.close();
+});
+test('Polar: sign-in, rides, sleep and HRV', async () => {
+  await call('wipe', { sure: true }); await change({ op: 'finish_setup' });
+  const stub = await stubServer((m, u, b) => ({
+    '/token': [200, { access_token: 'tok-secret', x_user_id: 77 }], '/v3/users': [409, ''], '/v3/users/77': [204, ''],
+    '/v3/exercises': [200, [{ id: 'p1', start_time: '2027-01-18T10:40:02', duration: 'PT2H44M10S', distance: 60500, sport: 'CYCLING', detailed_sport_info: 'ROAD_BIKING', heart_rate: { average: 129 } }, { id: 'p2', start_time: '2027-01-17T10:40:02', duration: 'PT30M', sport: 'RUNNING' }]],
+    '/v3/users/sleep': [200, { nights: [{ date: '2027-01-19', light_sleep: 14400, deep_sleep: 3600, rem_sleep: 5400, unrecognized_sleep_stage: 0 }] }],
+    '/v3/users/nightly-recharge': [200, { recharges: [{ date: '2027-01-19', heart_rate_variability_avg: 48 }] }],
+  })[u.pathname]);
+  process.env.RIDE_PLANNER_POLAR_URL = stub.url;
+  const go = q => fetch(base + '/connect/polar?' + q, { redirect: 'manual' }), state = await signIn('polar');
+  assert.match((await go('state=wrong&code=c')).headers.get('location'), /failed=polar/); assert.equal(store.secrets().polar, undefined);
+  assert.match((await go(`state=${state}&code=c`)).headers.get('location'), /connected=polar/);
+  assert.match((await go(`state=${state}&code=c`)).headers.get('location'), /failed=polar/); // a state works once
+  const t = stub.seen.find(x => x.path === '/token'); assert.equal(t.headers.authorization, 'Basic ' + Buffer.from('cid:shh').toString('base64')); assert.match(t.body, /grant_type=authorization_code&code=c&redirect_uri=/);
+  for (let i = 0; i < 50 && !store.hasData('polar'); i++) await new Promise(ok => setTimeout(ok, 20));
+  const r = (await call('rides')).rides; assert.deepEqual([r[0].min, r[0].km, r[0].hr, r[0].bike, r[1].bike], [164, 60.5, 129, true, false]);
+  const v = await call('view'); assert.deepEqual([v.check.sleep, v.check.from.sleep, v.check.hrv], [6.5, 'Polar', null]); // one night says nothing about usual HRV
+  assert.ok(!(await (await fetch(base + '/api/settings')).text()).includes('secret'));
+  const off = await call('sources/polar', undefined, 'DELETE'); assert.equal(src(off, 'polar').stored, false); assert.equal(off.chatCleared, false); assert.ok(stub.seen.some(x => x.method === 'DELETE' && x.path === '/v3/users/77'));
+  delete process.env.RIDE_PLANNER_POLAR_URL; stub.close();
+});
+test('WHOOP shapes the plan and never reaches an AI', async () => {
+  await call('wipe', { sure: true }); await change({ op: 'profile', ftp: 250 }, { op: 'finish_setup' });
+  const day = i => new Date(Date.UTC(2027, 0, 19 - i)).toISOString().slice(0, 10), h = 36e5;
+  const nights = Array.from({ length: 30 }, (_, i) => ({ id: 's' + i, end: day(i) + 'T06:30:00.000Z', timezone_offset: '+00:00', nap: false, score_state: 'SCORED', score: { stage_summary: { total_light_sleep_time_milli: (i ? 4 : 1.3) * h, total_slow_wave_sleep_time_milli: h, total_rem_sleep_time_milli: h } } }));
+  nights.push({ ...nights[0], id: 'nap', nap: true }, { ...nights[1], id: 'x', score_state: 'PENDING_SCORE' });
+  const rec = nights.slice(0, 30).map((s, i) => ({ sleep_id: s.id, score_state: 'SCORED', score: { hrv_rmssd_milli: i ? 60 + i % 5 : 31.7 } })), page = (l, u) => { const a = +(u.searchParams.get('nextToken') ?? 0); return [200, { records: l.slice(a, a + 25), next_token: a + 25 < l.length ? String(a + 25) : null }]; };
+  let n = 0;
+  const stub = await stubServer((m, u) => u.pathname === '/oauth/oauth2/token' ? [200, { access_token: 'a' + ++n, refresh_token: 'r' + n, expires_in: n === 1 ? 1 : 3600 }] : u.pathname.endsWith('/activity/sleep') ? page(nights, u) : u.pathname.endsWith('/recovery') ? page(rec, u) : null);
+  process.env.RIDE_PLANNER_WHOOP_URL = stub.url;
+  await fetch(base + `/connect/whoop?state=${await signIn('whoop')}&code=c`, { redirect: 'manual' });
+  const s = await settled('whoop'); assert.deepEqual([s.nights, s.error], [30, undefined]);
+  assert.match(stub.seen.filter(x => x.path.endsWith('/token'))[1].body, /grant_type=refresh_token.*refresh_token=r1/); assert.equal(store.secrets().whoop.refresh, 'r2'); assert.equal(stub.seen.at(-1).headers.authorization, 'Bearer a2');
+  let v = await call('view'); assert.deepEqual([v.check.sleep, v.check.hrv, v.check.from.hrv], [3.3, 'low', 'WHOOP']); assert.ok(v.check.score < 45); assert.deepEqual(v.withheld, ['WHOOP']);
+  assert.equal((await call('trends')).hrvFrom, 'WHOOP');
+  await call('ai', { provider: 'groq' }); assert.equal((await call('sources/whoop/ai', { on: true })).status, 400);
+  store.setDoc('sharing', { who: 'Groq', on: ['whoop'], ever: [], from: 0 }); // even if the setting were forced on
+  aiAnswer = { reply: 'ok', changes: [] }; await call('chat', { text: 'how am I' });
+  const data = JSON.parse(aiSaw.messages.at(-1).content[0].text.split('\n')[1]); assert.deepEqual([data.check_in.sleep_hours, data.check_in.hrv, data.recovery_out_of_100], [null, null, null]); assert.deepEqual(data.connected_but_not_shared_with_you, ['WHOOP']);
+  assert.equal((await call('sources/nope', { key: 'x' })).status, 404); assert.equal((await call('sources/constructor/sync', {})).status, 404);
+  await call('wipe', { sure: true }); delete process.env.RIDE_PLANNER_WHOOP_URL; stub.close();
+});
+test('Garmin wins when two services have the same night or ride', () => {
+  const s = openStore(':memory:');
+  s.setNight('whoop', '2027-01-19', { sleep: 6, ms: 50 }); s.setNight('garmin', '2027-01-19', { sleep: 7 });
+  assert.deepEqual(s.night('2027-01-19'), { sleep: 7, hrv: null, sleepFrom: 'garmin', hrvFrom: 'whoop' }); assert.equal(s.night('2027-01-19', id => id !== 'garmin').sleep, 6);
+  const at = { start: '2027-01-18T10:00', name: 'A', bike: true, min: 60 };
+  s.addRide({ ...at, source: 'garmin', ext: '1', np: 200 }, { quiet: true }); s.addRide({ ...at, source: 'intervals', ext: '2', np: 999 }, { quiet: true }); assert.deepEqual([s.rides().length, s.rides()[0].np], [1, 200]);
+  s.close();
+});
+test('version 0.2 data moves over, sharing choice included', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'rp-')), file = path.join(dir, 'planner.db'), db = new DatabaseSync(file);
+  db.exec(`CREATE TABLE docs (key TEXT PRIMARY KEY, json TEXT NOT NULL); CREATE TABLE wellness (date TEXT PRIMARY KEY, sleep REAL, hrv TEXT, ms REAL); INSERT INTO wellness VALUES ('2027-01-19', 7.2, 'low', 40); INSERT INTO docs VALUES ('garmin', '{"ok":5}'), ('garminAi', '{"on":true,"who":"Groq","from":3}'), ('secrets', '{"garmin":"k"}');`); db.close();
+  const s = openStore(file); assert.deepEqual(s.night('2027-01-19'), { sleep: 7.2, hrv: 'low', sleepFrom: 'garmin', hrvFrom: 'garmin' }); assert.equal(s.getDoc('sync:garmin').ok, 5); assert.deepEqual(s.getDoc('sharing'), { who: 'Groq', on: ['garmin'], ever: ['garmin'], from: 3 }); assert.equal(s.secrets().garmin, 'k');
+  s.close(); openStore(file).close(); rmSync(dir, { recursive: true });
+});
+const tcx = `<?xml version="1.0"?><TrainingCenterDatabase><Activities><Activity Sport="Biking"><Id>2027-01-17T09:00:00Z</Id><Lap StartTime="2027-01-17T09:00:00Z"><TotalTimeSeconds>1500</TotalTimeSeconds><DistanceMeters>12500</DistanceMeters><Track>${Array.from({ length: 300 }, (_, i) => `<Trackpoint><Time>${new Date(Date.UTC(2027, 0, 17, 9, 0, i * 5)).toISOString()}</Time><DistanceMeters>${i * 41}</DistanceMeters><HeartRateBpm><Value>140</Value></HeartRateBpm><Extensions><ns3:TPX><ns3:Watts>210</ns3:Watts></ns3:TPX></Extensions></Trackpoint>`).join('')}</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+const gpx = (creator, time = true) => `<?xml version="1.0"?><gpx creator="${creator}" xmlns="x"><trk><name>Moor &amp; back</name><type>cycling</type><trkseg>${Array.from({ length: 121 }, (_, i) => `<trkpt lat="${54 + i * .001}" lon="-1.5"><ele>9</ele>${time ? `<time>${new Date(Date.UTC(2027, 0, 16, 9, 0, i * 10 + (i > 60 ? 900 : 0))).toISOString()}</time>` : ''}</trkpt>`).join('')}</trkseg></trk></gpx>`;
+test('.tcx and .gpx rides, and nothing made by Strava', async () => {
+  let r = await readRideFile(Buffer.from(tcx), 'a.tcx'); assert.deepEqual([r.min, r.km, r.np, r.hr, r.best20, r.bike], [25, 12.5, 210, 140, 210, true]);
+  r = await readRideFile(Buffer.from(gzipSync(Buffer.from(gpx('Karoo')))), 'a.gpx.gz'); assert.deepEqual([r.name, r.min, r.bike, r.np], ['Moor & back', 20, true, null]); assert.ok(Math.abs(r.km - 13.3) < .1); // the 15 minute stop isn't riding
+  await assert.rejects(readRideFile(Buffer.from(gpx('StravaGPX')), 'a.gpx'), /Strava/); await assert.rejects(readRideFile(Buffer.from(gpx('x', false)), 'a.gpx'), /route/); await assert.rejects(readRideFile(Buffer.from('<html>'), 'a.gpx'), /readable/);
+  assert.throws(() => rideFromFit({ file_ids: [{ manufacturer: 'strava' }], sessions: [{ start_time: '2027-01-17T09:00:00Z', total_timer_time: 5400 }] }), /Strava/);
+});
+test('a ride folder is read once, and only finished files', async () => {
+  await call('wipe', { sure: true });
+  const dir = mkdtempSync(path.join(tmpdir(), 'rides-')), old = new Date(Date.now() - 36e5), put = (n, t, when = old) => { writeFileSync(path.join(dir, n), t); utimesSync(path.join(dir, n), when, when); };
+  put('a.tcx', tcx); put('b.gpx', gpx('StravaGPX')); put('c.gpx', gpx('Karoo'), new Date()); put('notes.txt', 'x'); put('inProgressActivity.fit', 'x');
+  assert.equal((await call('folders', { path: 'rides' })).status, 400); assert.equal((await call('folders', { path: dir + '-no' })).status, 400);
+  let s = await call('folders', { path: `"${dir}"` }); assert.deepEqual([s.folders[0].rides, s.folders[0].bad], [1, 1]); assert.equal((await call('folders', { path: dir })).status, 400);
+  utimesSync(path.join(dir, 'c.gpx'), old, old); s = await call('folders/scan', {}); assert.equal(s.folders[0].rides, 2);
+  await call('rides/' + (await call('rides')).rides[0].id, undefined, 'DELETE'); s = await call('folders/scan', {}); assert.equal((await call('rides')).rides.length, 1);
+  rmSync(dir, { recursive: true }); s = await call('folders/scan', {}); assert.match(s.folders[0].error, /gone/); assert.equal((await call('folders', { path: dir }, 'DELETE')).folders.length, 0);
+});
+test('calendar links people copy by mistake', async () => {
+  const s = await call('feeds', { name: 'x', url: 'https://calendar.google.com/calendar/u/0?cid=abc' }); assert.equal(s.status, 400); assert.match(s.error, /Secret address/);
 });

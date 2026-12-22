@@ -16,6 +16,9 @@ export function checkIcs(text) {
 export async function download(link) {
   let url;
   try { url = new URL(link.trim().replace(/^webcals?:/i, 'https:')); } catch { throw new UserError('That link isn’t valid.'); }
+  // The links people most often copy by mistake.
+  if (url.hostname === 'calendar.google.com' && !url.pathname.startsWith('/calendar/ical/')) throw new UserError('That is Google’s web page link. Use the “Secret address in iCal format” from the calendar’s settings.');
+  if (/(^|\.)(outlook\.(office365|office|live)\.com|outlook\.cloud\.microsoft)$/.test(url.hostname)) url.pathname = url.pathname.replace(/\.html$/i, '.ics');
   if (url.protocol !== 'https:') throw new UserError('Use a link that starts with https:// or webcal://.');
   let res;
   try { res = await fetch(url, { signal: AbortSignal.timeout(20e3), headers: { Accept: 'text/calendar, */*' } }); } catch { throw new UserError('The calendar didn’t answer. Check the link and your connection.', 502); }

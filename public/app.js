@@ -51,7 +51,7 @@ function render() {
   $('readytext').textContent = c.score == null ? 'How do you feel? Set any of these and today’s ride adjusts.' : 'Recovery out of 100.';
   $('call').hidden = !V.verdict; if (V.verdict) { $('call').className = 'call ' + V.verdict.call; $('call').innerHTML = `<b>${V.verdict.title}.</b> ${V.verdict.text}`; }
   $('sleep').value = c.sleep ?? 7.5; $('sleep').classList.toggle('unset', c.sleep == null);
-  $('sleepv').textContent = c.sleep == null ? 'not set' : `${c.sleep} h${c.garmin.sleep ? ' from Garmin' : ''}`;
+  $('sleepv').textContent = c.sleep == null ? 'not set' : `${c.sleep} h${c.from.sleep ? ' from ' + c.from.sleep : ''}`;
   for (const [k, , o] of SEGS) for (const [v] of o) $(k + '-' + v).checked = c[k] === v;
   $('loadtext').textContent = V.load.state ? `Training load is ${V.load.week} over the last 7 days. Your usual week is ${V.load.usual}.` : 'Training load counts once you have three weeks of rides.';
 
@@ -118,7 +118,7 @@ function log() {
   $('send').disabled = !!busy; $('stop').hidden = !busy; $('clear').hidden = !V.messages.length || !!busy;
   if (!V.ai && !$('ainote').textContent) $('ainote').innerHTML = 'Pick an AI and add its key in <a href="#settings">Settings</a> to use this. Some are free.';
   if (V.ai && $('ainote').querySelector('a')) $('ainote').textContent = '';
-  if (V.ai && V.sharing === false && !$('ainote').textContent) $('ainote').innerHTML = 'Your Garmin data is not shared with the AI. You can change that in <a href="#settings">Settings</a>.';
+  if (V.ai && V.withheld.length && !$('ainote').textContent) $('ainote').innerHTML = `Not shared with the AI: ${V.withheld.map(esc).join(', ')}. See <a href="#settings">Settings</a>.`;
 }
 async function send(text) {
   text = text.trim(); if (!text || busy) return;
@@ -134,9 +134,9 @@ async function send(text) {
 const drawRides = r => {
   const bikes = r.rides.filter(x => x.bike), monday = plus(r.today, -((day(r.today).getDay() + 6) % 7));
   const weeks = Array.from({ length: 8 }, (_, i) => { const a = plus(monday, (i - 7) * 7), b = plus(a, 7); return { a, h: bikes.filter(x => x.date >= a && x.date < b).reduce((t, x) => t + x.min, 0) / 60 }; }), top = Math.max(...weeks.map(w => w.h), 1);
-  $('loadsum').textContent = !r.rides.length ? 'No rides yet. Import .fit files, add one by hand or connect Garmin in Settings.' : r.load.state ? `Your load is ${r.load.week} over the last 7 days, ${{ light: 'lighter than', usual: 'close to', heavy: 'heavier than' }[r.load.state]} your usual week of ${r.load.usual}.` : `Your load is ${r.load.week} over the last 7 days. Three weeks of rides are needed before it can be compared.`;
+  $('loadsum').textContent = !r.rides.length ? 'No rides yet. Import ride files, add one by hand or connect a service in Settings.' : r.load.state ? `Your load is ${r.load.week} over the last 7 days, ${{ light: 'lighter than', usual: 'close to', heavy: 'heavier than' }[r.load.state]} your usual week of ${r.load.usual}.` : `Your load is ${r.load.week} over the last 7 days. Three weeks of rides are needed before it can be compared.`;
   $('bars').innerHTML = r.rides.length ? weeks.map((w, i) => `<div><span class="small">${i === 7 ? 'This week' : show(w.a, { day: 'numeric', month: 'short' })}</span><span><i style="width:${w.h / top * 100}%"></i>${w.h.toFixed(1)} h</span></div>`).join('') : '';
-  $('ridelist').innerHTML = r.rides.slice(0, 200).map(x => `<div class="ride"><span>${show(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span><b>${esc(x.name)}</b><span>${dur(x.min)}${x.km ? `, ${x.km} km` : ''}, load ${x.load} from ${x.by}${x.bike ? '' : ', not a ride'}</span><button class="bare" data-ride="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button>${x.review != null ? `<div class="rev"><p>${esc(x.review)}</p><span class="row"><select data-felt="${x.id}" aria-label="How it felt"><option value="">How did it feel?</option>${[['easy', 'Felt easy'], ['steady', 'Felt steady'], ['hard', 'Felt hard']].map(([v, n]) => `<option value="${v}"${x.effort === v ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.source === 'garmin' && !(V?.sharing) ? '<a class="small" href="#settings">Share Garmin data to ask the AI</a>' : `<button data-review="${esc(x.name)}|${x.date}">Ask the AI</button>`}</span></div>` : ''}</div>`).join('');
+  $('ridelist').innerHTML = r.rides.slice(0, 200).map(x => `<div class="ride"><span>${show(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span><b>${esc(x.name)}</b><span>${dur(x.min)}${x.km ? `, ${x.km} km` : ''}, load ${x.load} from ${x.by}${x.bike ? '' : ', not a ride'}</span><button class="bare" data-ride="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button>${x.review != null ? `<div class="rev"><p>${esc(x.review)}</p><span class="row"><select data-felt="${x.id}" aria-label="How it felt"><option value="">How did it feel?</option>${[['easy', 'Felt easy'], ['steady', 'Felt steady'], ['hard', 'Felt hard']].map(([v, n]) => `<option value="${v}"${x.effort === v ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.hidden ? '<a class="small" href="#settings">Not shared with the AI</a>' : `<button data-review="${esc(x.name)}|${x.date}">Ask the AI</button>`}</span></div>` : ''}</div>`).join('');
   $('r-date').max = r.today; if (!$('r-date').value) $('r-date').value = r.today;
 };
 // ---- Trends
@@ -163,8 +163,8 @@ function drawTrends() {
   $('formtext').textContent = !last ? 'Import some rides and this fills in.' : `Fitness ${Math.round(last.fitness)}, fatigue ${Math.round(last.fatigue)}, form ${t.form > 0 ? '+' : ''}${t.form}. ${t.form < -25 ? 'You are carrying a lot of fatigue.' : t.form < -5 ? 'You are training hard enough to improve.' : t.form <= 10 ? 'You are balanced.' : 'You are fresh.'}${t.history < 42 ? ' These need about six weeks of rides to settle.' : ''}`;
   chart('c-fit', s.map(x => x.date), [{ name: 'Fitness', color: 'var(--c1)', data: s.map(x => x.fitness) }, { name: 'Fatigue', color: 'var(--c2)', data: s.map(x => x.fatigue) }], '');
   const dates = t.days.map(d => d.date), a = mean('sleep', 7), b = mean('sleep', 60), c = mean('hrv', 7), d = mean('hrv', 60);
-  $('sleeptext').textContent = a == null ? 'From your check-ins, or from Garmin.' : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.`;
-  $('hrvtext').textContent = c == null ? 'Comes from Garmin.' : `${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
+  $('sleeptext').textContent = a == null ? 'From your check-ins, or from a connected service.' : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.`;
+  $('hrvtext').textContent = c == null ? 'Comes from Garmin, Polar or WHOOP.' : `${t.hrvFrom}: ${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
   chart('c-sleep', dates, [{ name: 'Sleep', color: 'var(--c1)', data: t.days.map(d => d.sleep) }], ' h'); chart('c-hrv', dates, [{ name: 'HRV', color: 'var(--c1)', data: t.days.map(d => d.hrv) }], ' ms', false);
   const up = e && (!t.ftp.now || Math.abs(e.watts - t.ftp.now) >= Math.max(4, t.ftp.now * .02));
   $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}. ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
@@ -175,20 +175,52 @@ const trends = () => run(async () => { T = await api('trends', { method: 'GET' }
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? many(m, 'minute') + ' ago' : m < 1440 ? many(Math.round(m / 60), 'hour') + ' ago' : many(Math.round(m / 1440), 'day') + ' ago'; };
 function drawSettings(s) {
   $('feeds').innerHTML = s.feeds.map(f => `<li><span><b>${esc(f.name)}</b><br><span class="small">${f.link ? `${esc(f.host)}, updated ${ago(f.fetched)}` : 'From a file, so it won’t update by itself'}${f.error ? `<br><span class="clash">${esc(f.error)}</span>` : ''}</span></span><button class="bare" data-feed="${f.id}">Remove</button></li>`).join('') + (s.feeds.some(f => f.link) ? '<li><button id="f-all">Update now</button></li>' : '');
-  const g = s.garmin;
-  $('g-state').innerHTML = !g.key ? 'Not connected.' : g.error ? `<span class="clash">${esc(g.error)}</span>` : g.ok ? `Synced ${ago(g.ok)}. Found ${many(g.nights, 'night')} of sleep, ${many(g.hrv, 'HRV reading')} and ${many(g.rides, 'new activity').replace('activitys', 'activities')}.` : 'Key saved, not synced yet.';
-  $('g-ai').checked = g.sharing; $('g-sync').hidden = !g.key; $('g-off').hidden = !g.key && !g.stored; $('g-key').placeholder = g.key ? 'Saved' : '';
-  if (V) { V.ai = s.ai.ready; V.sharing = g.key || g.stored ? g.sharing : null; $('ainote').textContent = ''; log(); }
+  drawServices(s);
+  if (V) { V.ai = s.ai.ready; V.withheld = s.sources.filter(x => (x.on || x.stored) && !x.sharing).map(x => x.name); $('ainote').textContent = ''; log(); }
   const ai = s.ai.options.find(o => o.id === s.ai.provider), focus = document.activeElement?.id;
   $('a-list').innerHTML = s.ai.options.map(o => `<label><input type="radio" name="ai" id="ai-${o.id}" value="${o.id}"${o === ai ? ' checked' : ''}><span><b>${esc(o.name)}</b><em>${esc(o.price)}</em></span></label>`).join('');
   if (focus?.startsWith('ai-')) $(focus)?.focus();
   $('a-state').innerHTML = `${esc(ai.about)} ${esc(ai.data)} ${ai.key ? '' : s.ai.ready ? 'Using the Claude sign-in found on this computer.' : `<a href="${ai.keys}" target="_blank" rel="noreferrer">Get your ${esc(ai.who)} key</a>`}`;
   $('a-label').textContent = ai.who + ' API key'; $('a-off').hidden = !ai.key; $('a-key').placeholder = ai.key ? 'Saved' : '';
-  $('g-who').textContent = ai.who; $('g-ai').disabled = !ai.garmin; $('g-no').hidden = ai.garmin;
-  $('g-no').textContent = ai.garmin ? '' : `Not available with ${ai.name}, because what you send may be used for training and Garmin’s terms don’t allow that. Groq, OpenAI and Claude can use it.`;
   const p = s.profile; $('m-ftp').value = p.ftp ?? ''; $('m-hr').value = p.maxHr ?? ''; $('m-early').value = hm(p.earliest); $('m-late').value = hm(p.latest); $('m-prefer').value = p.prefer; $('m-power').checked = p.power; $('m-trainer').checked = p.trainer;
   $('t-now').textContent = p.place ? 'Using ' + p.place : 'Using London for daylight, with no weather, until you pick one';
 }
+// ---- Connected services
+const HOW = {
+  garmin: { gives: 'Sleep, HRV and rides.', help: 'Make a personal key at <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noreferrer">Garmin Connect</a>. It is for your own, non-commercial use, and Garmin says not to share it.' },
+  intervals: { gives: 'Rides from other services, and it can put your sessions on your Garmin or Wahoo.', help: 'Your key is near the bottom of <a href="https://intervals.icu/settings" target="_blank" rel="noreferrer">intervals.icu settings</a>, under Developer Settings. Rides that reached it from Strava or Garmin are skipped, and so are sleep and HRV, because it doesn’t say where they came from. Rides from Wahoo shape your plan but never go to an AI.' },
+  polar: { gives: 'Sleep, HRV and new rides.', help: 'Make a client at <a href="https://admin.polaraccesslink.com" target="_blank" rel="noreferrer">Polar AccessLink</a>. Use this as the redirect address, then paste what Polar gives you. Polar only sends rides you upload after connecting.' },
+  whoop: { gives: 'Sleep and HRV. These shape your plan and never go to an AI, because WHOOP’s terms aren’t clear about it.', help: 'Make an app at <a href="https://developer.whoop.com" target="_blank" rel="noreferrer">WHOOP Developer</a> with the recovery, sleep and offline permissions. Use this as the redirect address, then paste what WHOOP gives you.' },
+};
+function drawServices(s) {
+  const box = $('conns'), ai = s.ai.options.find(o => o.id === s.ai.provider);
+  if (!box.children.length) box.innerHTML = s.sources.map(x => `<details id="c-${x.id}"${x.id === 'garmin' ? ' open' : ''}><summary>${x.name} <em></em></summary><div class="stack"><p>${HOW[x.id].gives}</p><p class="state"></p>
+<form class="stack" data-connect="${x.id}">${x.type === 'key' ? `<label>${x.id === 'garmin' ? 'Personal API key' : 'API key'}<input id="k-${x.id}" type="password" autocomplete="off"></label>` : `<label>Redirect address<input id="r-${x.id}" readonly value="http://localhost:${location.port || 80}/connect/${x.id}"></label><label>Client ID<input id="i-${x.id}" autocomplete="off" spellcheck="false"></label><label>Client secret<input id="k-${x.id}" type="password" autocomplete="off"></label>`}<p class="small">${HOW[x.id].help}</p><div class="row"><button class="go">${x.type === 'key' ? 'Save and sync' : 'Connect'}</button></div></form>
+<div class="row"><button data-sync="${x.id}">Sync now</button><button class="bare" data-off="${x.id}">Disconnect and delete its data</button></div>
+${x.id === 'intervals' ? '<div id="sendbox" class="stack"><button class="go" id="i-send">Send my sessions to intervals.icu</button><label class="tick"><input type="checkbox" id="i-auto"><span>Keep them up to date whenever my plan changes</span></label><p id="i-state" class="small"></p><p class="small">Sends this week and next. To get them on your Garmin or Wahoo, connect it in intervals.icu settings and tick “Upload planned workouts”. Only sessions sent from here are changed or removed.</p></div>' : ''}
+${x.ai === 'ask' ? `<label class="tick"><input type="checkbox" id="ai-on-${x.id}" data-share="${x.id}"><span>Let <span class="who"></span> use this when I ask it something</span></label><p class="small no"></p>` : ''}</div></details>`).join('');
+  for (const x of s.sources) {
+    const c = $('c-' + x.id), q = k => c.querySelector(k), found = [x.nights && many(x.nights, 'night') + ' of sleep', x.hrv && many(x.hrv, 'HRV reading'), x.rides && (x.rides === 1 ? '1 new activity' : x.rides + ' new activities')].filter(Boolean);
+    q('summary em').textContent = x.on ? x.error ? 'Needs attention' : 'Connected' : x.stored ? 'Disconnected, data kept' : '';
+    q('.state').innerHTML = x.busy ? 'Syncing…' : x.error ? `<span class="clash">${esc(x.error)}</span>` : !x.on ? 'Not connected.' : x.ok ? `Synced ${ago(x.ok)}. ${found.length ? 'Found ' + found.join(', ') + '.' : 'Nothing new.'}${x.left ? ` Skipped ${x.left} that came from Garmin, Strava or an unnamed service.` : ''}` : 'Saved, not synced yet.';
+    q('form').hidden = x.on && !x.error; q('[data-sync]').hidden = !x.on; q('[data-off]').hidden = !x.on && !x.stored;
+    if (x.ai === 'ask') { q('.tick:has([data-share])').hidden = q('.no').hidden = !x.on && !x.stored; q('[data-share]').checked = x.sharing; q('[data-share]').disabled = !ai.garmin; q('.who').textContent = ai.who; q('.no').textContent = ai.garmin ? 'Off unless you turn it on, and off again if you change to another AI company. When off, the AI is sent a plan worked out without this data, and earlier chat is no longer sent.' : `Not available with ${ai.name}, because what you send may be used for training. Groq, OpenAI and Claude can use it.`; }
+  }
+  $('sendbox').hidden = !s.sources.find(x => x.id === 'intervals').on; $('i-auto').checked = s.sent.auto;
+  $('i-state').innerHTML = s.sent.error ? `<span class="clash">${esc(s.sent.error)}</span>` : s.sent.at ? `Sent ${many(s.sent.count, 'session')} ${ago(s.sent.at)}.` : '';
+  $('d-sum').textContent = s.folders.length ? many(s.folders.length, 'folder') : ''; $('d-scan').hidden = !s.folders.length;
+  $('d-list').innerHTML = s.folders.map(f => `<li><span><b>${esc(f.path)}</b><br><span class="small">${f.error ? `<span class="clash">${esc(f.error)}</span>` : `${many(f.rides ?? 0, 'ride')} added, checked ${ago(f.checked)}${f.bad ? `, ${many(f.bad, 'file')} couldn’t be used` : ''}`}</span></span><button class="bare" data-unwatch="${esc(f.path)}">Stop watching</button></li>`).join('') + s.suggested.map(f => `<li><span><b>${esc(f.name)}</b><br><span class="small">Found at ${esc(f.path)}</span></span><button data-watch="${esc(f.path)}">Watch</button></li>`).join('');
+  clearTimeout(drawServices.t); if (s.sources.some(x => x.busy)) drawServices.t = setTimeout(() => settings('settings', { method: 'GET' }), 1500);
+}
+const CAL = {
+  outlook: ['https://outlook.office365.com/…/calendar.ics', 'Open Outlook in your browser, then Settings, Calendar, Shared calendars. Under Publish a calendar, pick yours, choose Can view all details, press Publish and copy the ICS link. Anyone with that link can see the calendar. Some universities switch this off. If yours does, export the calendar and use a file.'],
+  google: ['https://calendar.google.com/calendar/ical/…/basic.ics', 'On a computer, open Google Calendar, then Settings. Pick your calendar on the left, choose Integrate calendar and copy the Secret address in iCal format. Keep it private. A work or university account may not show it.'],
+  apple: ['webcal://p00-caldav.icloud.com/published/…', 'Go to icloud.com/calendar, press the information button next to your calendar, turn on Public Calendar and copy the link. Anyone with that link can see the calendar, so you may prefer a separate one for things to plan around.'],
+  other: ['https://…/calendar.ics', 'Look for an ICS, iCal or webcal link in the calendar’s sharing settings. University timetables often have one. You can also use an .ics file.'],
+};
+const calKind = () => { const [link, how] = CAL[$('f-kind').value]; $('f-url').placeholder = link; $('f-how').textContent = how; };
+calKind();
+
 const settings = (path, o) => run(async () => { const s = await api(path, o); drawSettings(s); return s; });
 
 function route() {
@@ -240,21 +272,26 @@ document.addEventListener('click', e => {
   else if (D.ride) run(async () => drawRides(await api('rides/' + D.ride, { method: 'DELETE' })));
   else if (D.feed) settings('feeds/' + D.feed, { method: 'DELETE' });
   else if (id === 'f-all') settings('feeds/refresh');
-  else if (id === 'g-off') settings('garmin', { method: 'DELETE' }).then(s => s && toast('Garmin is disconnected. Its data and the chat are deleted.'));
+  else if (D.off) { const n = b.closest('details').querySelector('summary').firstChild.textContent.trim(); settings('sources/' + D.off, { method: 'DELETE' }).then(s => s && toast(`${n} is disconnected and its data is deleted${s.chatCleared ? ', with the chat that used it' : ''}.`)); }
+  else if (D.sync) sync(D.sync);
+  else if (id === 'i-send') { b.disabled = true; settings('send', { body: {} }).then(s => { b.disabled = false; s ? toast('Sent.') : settings('settings', { method: 'GET' }); }); }
+  else if (D.watch) watch(D.watch);
+  else if (D.unwatch) settings('folders', { method: 'DELETE', body: { path: D.unwatch } });
+  else if (id === 'd-scan') settings('folders/scan');
   else if (D.ftp) change({ op: 'profile', ftp: +D.ftp, power: true }).then(trends);
   else if (D.review) { const [n, d] = [D.review.slice(0, -11), D.review.slice(-10)]; location.hash = 'plan'; setTimeout(() => { $('chat').scrollIntoView(); send(`Look back at my ride “${n}” on ${show(d, { day: 'numeric', month: 'long' })}. How did it go, and should anything change?`); }, 300); }
   else if (id === 'a-off') settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: '' } });
-  else if (id === 'g-sync') sync(b);
   else if (D.place) { const p = places[+D.place]; change({ op: 'profile', lat: p.lat, lon: p.lon, place: p.name }).then(() => { $('t-list').innerHTML = ''; settings('settings', { method: 'GET' }); }); }
   else if (id === 'wipe') $('wipebox').hidden = false;
   else if (id === 'wipeno') $('wipebox').hidden = true;
   else if (id === 'wipeyes') run(async () => { await api('wipe', { body: { sure: true } }); location.hash = ''; location.reload(); });
 });
 let places = [];
-async function sync(b) {
-  b.disabled = true; $('g-state').textContent = 'Syncing with Garmin…';
-  await run(() => api('garmin/sync')); b.disabled = false; settings('settings', { method: 'GET' });
+async function sync(id) {
+  $('c-' + id).querySelector('.state').textContent = 'Syncing…';
+  await run(() => api(`sources/${id}/sync`)); settings('settings', { method: 'GET' });
 }
+async function watch(path) { toast('Reading the rides in that folder…'); const s = await settings('folders', { body: { path } }); if (s) { $('d-path').value = ''; toast('Folder added.'); } }
 document.addEventListener('change', async e => {
   const t = e.target, D = t.dataset;
   if (t.id === 'sleep') change({ op: 'checkin', sleep: +t.value });
@@ -265,7 +302,9 @@ document.addEventListener('change', async e => {
   else if (D.act === 'move' && t.value) swap(sel, t.value);
   else if (D.drain) change({ op: 'mark_event', id: D.drain, draining: t.checked });
   else if (D.felt && t.value) run(async () => drawRides(await api('rides/' + D.felt, { body: { effort: t.value } })));
-  else if (t.id === 'g-ai') settings('garmin/ai', { body: { on: t.checked } });
+  else if (D.share) settings(`sources/${D.share}/ai`, { body: { on: t.checked } }).then(s => { if (!s) t.checked = !t.checked; });
+  else if (t.id === 'i-auto') settings('send', { body: { auto: t.checked } }).then(s => s || settings('settings', { method: 'GET' }));
+  else if (t.id === 'f-kind') calKind();
   else if (t.name === 'ai') { $('a-key').value = ''; settings('ai', { body: { provider: t.value } }); }
   else if (t.name === 'aim') $('s-event').hidden = t.value !== 'event';
   else if (t.id === 'fit') {
@@ -273,7 +312,7 @@ document.addEventListener('change', async e => {
     for (const f of files) { toast(`Importing ${f.name}`); try { drawRides(await api('rides/file', { raw: f })); ok++; } catch (x) { bad.push(`${f.name}: ${x.message}`); } }
     toast(bad.length ? `${many(ok, 'ride')} imported. ${bad[0]}` : many(ok, 'ride') + ' imported.');
   }
-  else if (t.id === 'f-file' && t.files[0]) { const f = t.files[0]; t.value = ''; if (await settings('feeds', { body: { name: $('f-name').value || f.name.replace(/\.ics$/i, ''), ics: await f.text() } })) { $('feed').reset(); toast('Calendar added.'); } }
+  else if (t.id === 'f-file' && t.files[0]) { const f = t.files[0]; t.value = ''; if (await settings('feeds', { body: { name: $('f-name').value || f.name.replace(/\.ics$/i, ''), ics: await f.text() } })) { $('feed').reset(); calKind(); toast('Calendar added.'); } }
 });
 $('sleep').addEventListener('input', e => { $('sleepv').textContent = e.target.value + ' h'; });
 $('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(e.target.value); } });
@@ -293,8 +332,14 @@ document.addEventListener('submit', async e => {
     toast('Your week is ready. Add your calendar and Garmin in Settings to make it yours.');
   }
   if (f === 'ride') run(async () => { drawRides(await api('rides', { body: { name: val('r-name'), date: val('r-date'), time: val('r-time'), min: val('r-min'), km: val('r-km'), hr: val('r-hr'), effort: val('r-effort') } })); for (const k of ['name', 'min', 'km', 'hr']) $('r-' + k).value = ''; toast('Ride added.'); });
-  if (f === 'feed') { if (!val('f-url')) return toast('Paste an ICS link, or use a file.'); if (await settings('feeds', { body: { name: val('f-name'), url: val('f-url') } })) { $('feed').reset(); toast('Calendar added.'); } }
-  if (f === 'garmin') { if (!val('g-key')) return toast('Paste your Garmin key first.'); if (await settings('keys', { body: { garmin: val('g-key') } })) { $('g-key').value = ''; sync($('g-sync')); } }
+  if (f === 'feed') { if (!val('f-url')) return toast('Paste the calendar’s link, or use a file.'); if (await settings('feeds', { body: { name: val('f-name'), url: val('f-url') } })) { $('feed').reset(); calKind(); toast('Calendar added.'); } }
+  const svc = e.target.dataset.connect;
+  if (svc) {
+    const oauth = !!$('i-' + svc), body = oauth ? { client: val('i-' + svc), secret: val('k-' + svc) } : { key: val('k-' + svc) };
+    if (oauth) run(async () => { location.href = (await api('sources/' + svc, { body })).url; });
+    else if (await settings('sources/' + svc, { body })) { $('k-' + svc).value = ''; sync(svc); }
+  }
+  if (f === 'folder') { if (!val('d-path')) return toast('Paste the folder’s path first.'); watch(val('d-path')); }
   if (f === 'aikey') { if (!val('a-key')) return toast('Paste your key first.'); if (await settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: val('a-key') } })) { $('a-key').value = ''; toast('Key saved. Try a message on the Plan page.'); } }
   if (f === 'me') { if (mins(val('m-late')) - mins(val('m-early')) < 60) return toast('Leave at least an hour between the earliest start and latest finish.'); await change({ op: 'profile', ftp: nul('m-ftp'), maxHr: nul('m-hr'), earliest: val('m-early'), latest: val('m-late'), prefer: val('m-prefer'), power: $('m-power').checked, trainer: $('m-trainer').checked }); await settings('settings', { method: 'GET' }); toast('Saved.'); }
   if (f === 'town') run(async () => { places = await api('places?q=' + encodeURIComponent(val('t-q')), { method: 'GET' }); $('t-list').innerHTML = places.map((p, i) => `<button type="button" data-place="${i}">${esc(p.name)}</button>`).join('') || 'No match. Try a bigger town nearby.'; });
@@ -310,4 +355,7 @@ $('week').addEventListener('dragend', () => { from = null; over(null); });
 // Pick up a new day, a fresh calendar or a finished sync when the window comes back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && V?.setup && !busy && route() === 'plan' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) load(V.thisWeek ? undefined : week); });
 await load();
+const back = new URLSearchParams(location.search), done = back.get('connected'), failed = back.get('failed'); // coming back from a sign-in
+if (done || failed) history.replaceState(null, '', location.pathname + location.hash);
 if (V && route() !== 'plan') dispatchEvent(new HashChangeEvent('hashchange'));
+if (done || failed) setTimeout(() => { const c = document.getElementById('c-' + (done || failed)); if (c) { c.open = true; c.scrollIntoView({ block: 'center' }); } toast(done ? 'Connected. The first sync is running.' : 'That didn’t connect. The reason is in Settings.'); }, 600);

@@ -7,10 +7,13 @@ import * as calendar from './calendar.js';
 import { AI_OPS, applyChanges } from './change.js';
 import * as coach from './coach.js';
 import { UserError } from './errors.js';
-import * as garmin from './garmin.js';
-import { estimateFtp, fitness, loadSummary, readFit, review, withLoad } from './rides.js';
+import * as folders from './folders.js';
+import * as intervals from './intervals.js';
+import * as oauth from './oauth.js';
+import { estimateFtp, fitness, loadSummary, readRideFile, review, withLoad } from './rides.js';
 import { icsFor, zwoFor } from './files.js';
 import { PROVIDERS, provider } from './providers.js';
+import { SOURCES, allowed, source } from './sources.js';
 import { view } from './week.js';
 import { forecast, places } from './weather.js';
 
@@ -38,12 +41,16 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   const see = async (state, week, more) => view(store, state, week, { now: clock(), forecast: await weather(state.profile), ...more });
   const provided = () => provider(store.getDoc('ai', {}).provider) ?? provider(coach.ready(provider('claude-opus'), store.secrets().anthropic) ? 'claude-opus' : 'groq');
   const aiReady = () => { const p = provided(); return coach.ready(p, store.secrets()[p.secret]); };
-  // Garmin's data only goes to an AI after the rider switches this on for that company, and stops the moment it is switched off.
-  // Some services never get it, whatever the switch says.
-  const hasGarmin = () => !!store.secrets().garmin || store.hasGarmin();
-  const mayShare = () => { const g = store.getDoc('garminAi', {}), p = provided(); return p.garmin && g.on === true && (g.who ?? 'Claude') === p.who; }; // the first version only knew Claude
-  // Agreeing to share with one company doesn't cover the next, and earlier answers may repeat Garmin data, so they stay behind.
-  const endOldConsent = () => { if (store.getDoc('garminAi', {}).on && !mayShare()) store.setDoc('garminAi', { on: false, at: clock().toISOString(), from: store.messages().at(-1)?.id ?? 0 }); };
+  // Data from a connected service only goes to an AI after the rider switches it on, for that service and that AI company,
+  // and stops the moment it is switched off. Some AI companies never get it, and some services never share it (sources.js).
+  const consent = () => ({ on: [], ever: [], from: 0, ...store.getDoc('sharing', {}) });
+  const shared = () => { const c = consent(), p = provided(); return p.garmin && c.who === p.who ? c.on.filter(id => source(id)?.ai === 'ask') : []; };
+  const here = () => { const keys = store.secrets(); return SOURCES.filter(s => keys[s.id] || store.hasData(s.id)); };
+  const withheld = () => { const on = shared(); return here().filter(s => !on.includes(s.id)); };
+  // Earlier answers may repeat what was shared, so whenever something stops being shared the AI starts from a clean history.
+  const setConsent = on => { const c = consent(), less = c.on.some(id => !on.includes(id)); store.setDoc('sharing', { who: provided().who, on, ever: [...new Set([...c.ever, ...on])], at: clock().toISOString(), from: less ? store.messages().at(-1)?.id ?? c.from : c.from }); };
+  // Agreeing to share with one company doesn't cover the next.
+  const endOldConsent = () => { if (consent().on.length !== shared().length) setConsent([]); };
   // Remember what today's plan was, so the ride can be compared with it afterwards.
   function remember(v) {
     const d = v.days.find(d => d.today);
@@ -69,24 +76,55 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   async function answer(res, week, before) {
     const state = store.state(), v = await see(state, week);
     remember(v.json);
-    res.json({ ...v.json, sharing: hasGarmin() ? mayShare() : null, canUndo: store.canUndo(), changed: before ? E.diff(before, v.plan) : undefined, messages: await messages(state), ai: aiReady(), aiName: provided().who });
+    res.json({ ...v.json, withheld: withheld().map(s => s.name), canUndo: store.canUndo(), changed: before ? E.diff(before, v.plan) : undefined, messages: await messages(state), ai: aiReady(), aiName: provided().who });
   }
   async function change(week, res, make) {
     const old = store.state(), before = (await see(old, week)).plan, next = make(old);
     // Setup steps aren't something to undo back into.
     store.save(next, { undoable: old.setup });
     await answer(res, week, before);
+    sendSoon();
   }
 
-  let syncing = false;
+  const running = {};
+  function sync(id) { // one at a time for each service
+    const s = source(id), doc = () => store.getDoc('sync:' + id, {});
+    if (!store.secrets()[id]) throw new UserError(`Connect ${s.name} in Settings first.`);
+    return running[id] ??= (async () => {
+      const last = doc();
+      try {
+        const got = { rides: [], nights: [], hrv: [], left: 0, ...await s.api.sync({ store, today: today(), first: !last.ok || !!last.first }) };
+        for (const n of [...got.nights, ...got.hrv]) store.setNight(id, n.date, n);
+        if (s.api.KEEP) store.dropNights(id, E.addDays(today(), -s.api.KEEP));
+        const added = got.rides.filter(r => store.addRide(r, { quiet: true }).added).length;
+        store.setDoc('sync:' + id, { ok: Date.now(), tried: Date.now(), nights: got.nights.length, hrv: got.hrv.length, rides: added, left: got.left });
+      } catch (e) {
+        if (!(e instanceof UserError)) console.error(`${s.name} sync failed:`, e);
+        store.setDoc('sync:' + id, { ...last, tried: Date.now(), error: e instanceof UserError ? e.message : 'The sync failed.' });
+        throw e;
+      }
+    })().finally(() => { delete running[id]; });
+  }
+  let catching = false;
   function catchUp() { // quiet refresh when the app is opened
-    if (!background || syncing) return;
-    syncing = true;
-    const last = store.getDoc('garmin', {}), key = store.secrets().garmin;
-    Promise.allSettled([
-      calendar.refresh(store),
-      key && Date.now() - (last.tried ?? 0) > 36e5 ? garmin.sync(store, key, today()).catch(e => store.setDoc('garmin', { ...last, tried: Date.now(), error: e.message })) : null,
-    ]).finally(() => { syncing = false; });
+    if (!background || catching) return;
+    catching = true;
+    const due = SOURCES.filter(s => store.secrets()[s.id] && Date.now() - (store.getDoc('sync:' + s.id, {}).tried ?? 0) > 36e5);
+    Promise.allSettled([calendar.refresh(store), folders.scan(store), ...due.map(s => sync(s.id))]).then(() => sendSoon()).finally(() => { catching = false; });
+  }
+  // Sending sessions to the rider's intervals.icu calendar: this week and next, and only when something there would change.
+  let timer, sending = Promise.resolve();
+  const send = ({ force = false } = {}) => sending = sending.catch(() => {}).then(async () => {
+    const key = store.secrets().intervals, state = store.state(), a = E.mondayOf(today()), was = store.getDoc('sent', {});
+    try {
+      const days = (await Promise.all([a, E.addDays(a, 7)].map(w => see(state, w)))).flatMap(v => v.json.days), print = JSON.stringify([today(), intervals.events(days)]);
+      if (force || was.print !== print) store.setDoc('sent', { auto: store.getDoc('sent', {}).auto, print, count: await intervals.send(key, days), at: Date.now() });
+    } catch (e) { store.setDoc('sent', { ...store.getDoc('sent', {}), error: e instanceof UserError ? e.message : 'Sending failed.' }); throw e; }
+  });
+  function sendSoon() { // waits for a pause, so a run of changes is sent once
+    if (!background || !store.secrets().intervals || !store.getDoc('sent', {}).auto) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => send().catch(() => {}), 4000); timer.unref();
   }
 
   app.get('/api/view', async (req, res) => { await answer(res, monday(req.query.week)); catchUp(); });
@@ -108,7 +146,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   });
 
   const planned = () => store.getDoc('planned', {});
-  const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, plans[r.date], E.KINDS, E.dur) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
+  const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(), may = allowed(shared()); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, plans[r.date], E.KINDS, E.dur), hidden: !may(r.source, r.via) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
   app.get('/api/rides', (req, res) => res.json(rideList()));
   app.post('/api/rides', (req, res) => {
     const b = req.body ?? {}, min = Math.round(+b.min), km = +b.km || null, hr = +b.hr || null, np = +b.np || null;
@@ -119,8 +157,8 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     res.json(rideList());
   });
   app.post('/api/rides/file', express.raw({ type: 'application/octet-stream', limit: '45mb' }), async (req, res) => {
-    if (!Buffer.isBuffer(req.body)) throw new UserError('Choose a .fit file.');
-    const { added } = store.addRide(await readFit(req.body));
+    if (!Buffer.isBuffer(req.body)) throw new UserError('Choose a .fit, .tcx or .gpx file.');
+    const { added } = store.addRide(await readRideFile(req.body));
     res.json({ ...rideList(), added });
   });
   app.post('/api/rides/:id', (req, res) => {
@@ -129,9 +167,9 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   });
   app.get('/api/trends', (req, res) => {
     const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p));
-    const nights = Object.fromEntries(store.wellnessSince(E.addDays(today(), -59)).map(w => [w.date, w])), checks = store.state().checks;
+    const { days: nights, hrvFrom } = store.nightsSince(E.addDays(today(), -59)), checks = store.state().checks;
     const days = Array.from({ length: 60 }, (_, i) => E.addDays(today(), i - 59)).map(date => ({ date, sleep: checks[date]?.sleep ?? nights[date]?.sleep ?? null, hrv: nights[date]?.ms ?? null }));
-    res.json({ ...fitness(list, today()), days, ftp: { now: p.ftp, estimate: estimateFtp(list, today()) } });
+    res.json({ ...fitness(list, today()), days, hrvFrom: source(hrvFrom)?.name ?? null, ftp: { now: p.ftp, estimate: estimateFtp(list, today()) } });
   });
   app.get('/api/workout/:date', async (req, res) => {
     const d = E.parseDate(req.params.date) && (await see(store.state(), monday(req.params.date))).json.days.find(d => d.date === req.params.date);
@@ -144,11 +182,13 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   });
   app.delete('/api/rides/:id', (req, res) => { store.removeRide(+req.params.id); res.json(rideList()); });
 
+  let suggested = [];
   const settings = () => ({
     feeds: store.feeds().map(f => ({ id: f.id, name: f.name, link: !!f.url, host: f.url ? new URL(f.url).host : null, fetched: f.fetched, error: f.error })),
-    garmin: { sharing: mayShare(), stored: store.hasGarmin(), key: !!store.secrets().garmin, ...store.getDoc('garmin', {}) }, ai: { provider: provided().id, ready: aiReady(), options: PROVIDERS.map(p => ({ id: p.id, name: p.name, who: p.who, price: p.price, about: p.about, data: p.data, keys: p.keys, garmin: p.garmin, key: !!store.secrets()[p.secret] })) }, profile: store.state().profile,
+    sources: SOURCES.map(({ id, name, type, ai }) => ({ ...store.getDoc('sync:' + id, {}), id, name, type, ai, sharing: shared().includes(id), stored: store.hasData(id), on: !!store.secrets()[id], busy: !!running[id] })),
+    folders: store.getDoc('folders', []), suggested, sent: (({ auto, count, at, error }) => ({ auto: !!auto, count, at, error }))(store.getDoc('sent', {})), ai: { provider: provided().id, ready: aiReady(), options: PROVIDERS.map(p => ({ id: p.id, name: p.name, who: p.who, price: p.price, about: p.about, data: p.data, keys: p.keys, garmin: p.garmin, key: !!store.secrets()[p.secret] })) }, profile: store.state().profile,
   });
-  app.get('/api/settings', (req, res) => res.json(settings()));
+  app.get('/api/settings', async (req, res) => { suggested = await folders.suggest(store); res.json(settings()); });
   app.post('/api/feeds', async (req, res) => {
     const b = req.body ?? {}, name = String(b.name || 'Calendar').trim().slice(0, 60) || 'Calendar';
     if (store.feeds().length >= 12) throw new UserError('That is the most calendars you can add.');
@@ -158,29 +198,65 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   });
   app.post('/api/feeds/refresh', async (req, res) => { await calendar.refresh(store, { force: true }); res.json(settings()); });
   app.delete('/api/feeds/:id', (req, res) => { store.removeFeed(+req.params.id); res.json(settings()); });
-  app.post('/api/keys', (req, res) => {
-    if (typeof req.body?.garmin === 'string') store.setSecret('garmin', req.body.garmin.trim().slice(0, 4000));
-    if (req.body?.garmin === '') store.setDoc('garmin', {});
+  // Connecting a service: a key is saved here, a sign-in goes through the service's own page and comes back to /connect.
+  const known = id => { const s = source(id); if (!s) throw new UserError('That service isn’t available.', 404); return s; };
+  const short = v => typeof v === 'string' ? v.trim().slice(0, 4000) : '';
+  app.post('/api/sources/:id', async (req, res) => {
+    const s = known(req.params.id), b = req.body ?? {};
+    if (s.type === 'key') {
+      const key = short(b.key); if (!key) throw new UserError(`Paste your ${s.name} key first.`);
+      await s.api.check?.(key);
+      store.setSecret(s.id, key);
+      return res.json(settings());
+    }
+    const client = short(b.client), secret = short(b.secret); if (!client || !secret) throw new UserError('Paste both the client ID and the client secret.');
+    res.json({ url: oauth.begin(s.id, s.api.oauth, { client, secret }, `http://localhost:${req.socket.localPort}/connect/${s.id}`) });
+  });
+  app.get('/connect/:id', async (req, res) => {
+    const s = known(req.params.id), q = req.query; let note = 'connected';
+    try {
+      const t = await oauth.finish(s.id, s.name, s.api.oauth, { state: String(q.state ?? ''), code: typeof q.code === 'string' ? q.code : '' });
+      await s.api.connected?.(t);
+      store.setSecret(s.id, t);
+      sync(s.id).catch(() => {}); // the page shows how it went
+    } catch (e) { if (!(e instanceof UserError)) console.error(e); note = 'failed'; store.setDoc('sync:' + s.id, { ...store.getDoc('sync:' + s.id, {}), error: e instanceof UserError ? e.message : 'The sign-in failed.' }); }
+    res.redirect(303, `/?${note}=${s.id}#settings`);
+  });
+  app.post('/api/sources/:id/sync', async (req, res) => { await sync(known(req.params.id).id); res.json(settings()); });
+  app.post('/api/sources/:id/ai', (req, res) => {
+    const s = known(req.params.id), on = req.body?.on === true, p = provided();
+    if (on && s.ai !== 'ask') throw new UserError(`${s.name} data never goes to an AI.`);
+    if (on && !p.garmin) throw new UserError(`${s.name} data can’t go to ${p.who}. Pick another AI below first.`);
+    endOldConsent();
+    const now = shared().filter(id => id !== s.id);
+    setConsent(on ? [...now, s.id] : now);
     res.json(settings());
   });
+  app.delete('/api/sources/:id', async (req, res) => {
+    const s = known(req.params.id), had = store.secrets()[s.id], chat = consent().ever.includes(s.id);
+    store.setSecret(s.id, '');
+    await running[s.id]?.catch(() => {}); // a sync on its way would put data back
+    if (had?.access) await Promise.resolve(s.api.disconnect?.(had)).catch(() => {});
+    store.setSecret(s.id, ''); // a sync may also have saved a newer token
+    const c = consent(); store.setDoc('sharing', { ...c, on: c.on.filter(id => id !== s.id), ever: c.ever.filter(id => id !== s.id) });
+    store.forget(s.id, { chat });
+    if (s.id === 'intervals') store.setDoc('sent', {});
+    res.json({ ...settings(), chatCleared: chat });
+  });
+  app.post('/api/send', async (req, res) => {
+    if (typeof req.body?.auto === 'boolean') store.setDoc('sent', { ...store.getDoc('sent', {}), auto: req.body.auto });
+    if (req.body?.auto !== false) await send({ force: true });
+    res.json(settings());
+  });
+  app.post('/api/folders', async (req, res) => { await folders.add(store, req.body?.path); await folders.scan(store); suggested = await folders.suggest(store); res.json(settings()); });
+  app.post('/api/folders/scan', async (req, res) => { await folders.scan(store); res.json(settings()); });
+  app.delete('/api/folders', async (req, res) => { folders.remove(store, String(req.body?.path ?? '')); suggested = await folders.suggest(store); res.json(settings()); });
   app.post('/api/ai', async (req, res) => {
     const p = provider(req.body?.provider), key = req.body?.key;
     if (!p) throw new UserError('Pick one of the AI options.');
     if (typeof key === 'string') { const k = key.trim().slice(0, 4000); if (k) await coach.check(p, k); store.setSecret(p.secret, k); }
     store.setDoc('ai', { provider: p.id });
     endOldConsent();
-    res.json(settings());
-  });
-  app.post('/api/garmin/ai', (req, res) => {
-    const on = req.body?.on === true, p = provided();
-    if (on && !p.garmin) throw new UserError(`Garmin data can’t go to ${p.who}. Pick another AI below first.`);
-    // Earlier answers may repeat Garmin data, so after switching off the AI starts from a clean history.
-    store.setDoc('garminAi', { on, who: p.who, at: clock().toISOString(), from: on ? 0 : store.messages().at(-1)?.id ?? 0 });
-    res.json(settings());
-  });
-  app.delete('/api/garmin', (req, res) => { store.setSecret('garmin', ''); store.forgetGarmin(); res.json(settings()); });
-  app.post('/api/garmin/sync', async (req, res) => {
-    try { await garmin.sync(store, store.secrets().garmin, today()); } catch (e) { store.setDoc('garmin', { ...store.getDoc('garmin', {}), tried: Date.now(), error: e instanceof UserError ? e.message : 'The sync failed.' }); throw e; }
     res.json(settings());
   });
   app.get('/api/places', async (req, res) => { const q = String(req.query.q ?? '').trim().slice(0, 80); res.json(q.length < 2 ? [] : await places(q)); });
@@ -201,16 +277,16 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
       const closed = store.messages().filter(m => m.state === 'open');
       closed.forEach(m => store.setMessage(m.id, { changes: m.changes, state: 'no', notes: applyChanges(state, m.changes, ctx(), AI_OPS).notes }));
       id = store.addMessage('me', text);
-      const p = provided(), share = mayShare(), only = { garmin: share }, connected = hasGarmin(), history = store.messages().filter(m => share || m.id > (store.getDoc('garminAi', {}).from ?? 0));
-      const list = store.rides(E.addDays(today(), -400)).filter(r => share || r.source !== 'garmin').map(r => withLoad(r, state.profile)), fit = fitness(list, today()), last = fit.series.at(-1), plans = planned();
+      const p = provided(), share = shared(), may = allowed(share), only = { may }, kept = withheld().map(s => s.name), history = store.messages().filter(m => m.id > consent().from);
+      const list = store.rides(E.addDays(today(), -400)).filter(r => may(r.source, r.via)).map(r => withLoad(r, state.profile)), fit = fitness(list, today()), whole = !kept.length && list.length === store.rides(E.addDays(today(), -400)).length, last = fit.series.at(-1), plans = planned();
       const extra = {
-        garmin_data: share ? 'shared' : connected ? 'the rider has Garmin connected but has chosen not to share it with you' : 'not connected',
+        shared_services: share.map(id => source(id).name), connected_but_not_shared_with_you: kept,
         fitness: last && { fitness: last.fitness, fatigue: last.fatigue, form: fit.form, days_of_history: fit.history },
-        recent_rides: list.slice(0, 10).map(r => ({ date: r.date, name: r.name, minutes: r.min, km: r.km, load: r.load, average_heart_rate: r.hr, normalised_power: r.np, felt: r.effort ?? null, ...(share || !connected ? { planned: plans[r.date] ?? null } : {}) })),
+        recent_rides: list.slice(0, 10).map(r => ({ date: r.date, name: r.name, minutes: r.min, km: r.km, load: r.load, average_heart_rate: r.hr, normalised_power: r.np, felt: r.effort ?? null, ...(whole ? { planned: plans[r.date] ?? null } : {}) })),
       };
       const out = await ask({ provider: p, key: store.secrets()[p.secret], signal: stop.signal, messages: coach.buildMessages(history, (await see(state, a, only)).json, (await see(state, E.addDays(a, 7), only)).json, extra, p.turns) });
       if (stop.signal.aborted) throw new UserError('Stopped.', 499);
-      if (share && !mayShare()) throw new UserError('You stopped sharing Garmin data, so that answer was dropped.', 409);
+      if (share.some(id => !shared().includes(id))) throw new UserError('You stopped sharing some data, so that answer was dropped.', 409);
       const useful = applyChanges(store.state(), out.changes, ctx(), AI_OPS).count > 0;
       store.addMessage('ai', out.reply || 'Here is what I suggest.', useful ? { changes: out.changes, state: 'open' } : null);
     } catch (e) {

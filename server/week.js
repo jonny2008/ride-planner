@@ -3,17 +3,18 @@ import * as E from '../shared/engine.js';
 import { sunTimes } from '../shared/sun.js';
 import { eventsFor } from './calendar.js';
 import { loadSummary, withLoad } from './rides.js';
+import { nameOf } from './sources.js';
 
 const LONDON = { lat: 51.5, lon: -.12 }; // only used for daylight until the rider sets a town
 
-export function buildWeek(store, state, monday, { now = new Date(), forecast = null, garmin: useGarmin = true } = {}) {
+export function buildWeek(store, state, monday, { now = new Date(), forecast = null, may = () => true } = {}) {
   const today = E.iso(now), dates = [0, 1, 2, 3, 4, 5, 6].map(i => E.addDays(monday, i)), p = state.profile;
   const at = E.daysBetween(monday, today), linked = eventsFor(store, dates);
-  const stored = (...a) => store.rides(...a).filter(r => useGarmin || r.source !== 'garmin');
+  const stored = (...a) => store.rides(...a).filter(r => may(r.source, r.via));
   const rides = stored(E.addDays(today, -60)).map(r => withLoad(r, p));
   const older = monday < E.addDays(today, -60) ? stored(monday, E.addDays(monday, 7)).map(r => withLoad(r, p)) : rides;
-  const load = loadSummary(rides, today), own = state.checks[today] ?? {}, garmin = useGarmin ? store.wellness(today) ?? {} : {};
-  const merged = { sleep: own.sleep ?? garmin.sleep ?? null, hrv: own.hrv ?? garmin.hrv ?? null, legs: own.legs ?? null };
+  const load = loadSummary(rides, today), own = state.checks[today] ?? {}, night = store.night(today, may);
+  const merged = { sleep: own.sleep ?? night.sleep, hrv: own.hrv ?? night.hrv, legs: own.legs ?? null };
   const week = {
     monday, dates, today: at < 0 ? -1 : at > 6 ? 7 : at, now: now.getHours() * 60 + now.getMinutes(),
     check: Object.values(merged).some(v => v != null) ? merged : null, load: load.state,
@@ -27,7 +28,7 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
       return { events: all.filter(e => !e.ignore), ignored: all.filter(e => e.ignore).length, done: older.filter(r => r.date === date).reverse(), rain: !!w?.rain, ice: !!w?.ice, ...sunTimes(E.parseDate(date), p.lat ?? LONDON.lat, p.lon ?? LONDON.lon) };
     }),
   };
-  return { week, load, from: { sleep: own.sleep == null && garmin.sleep != null, hrv: own.hrv == null && garmin.hrv != null } };
+  return { week, load, from: { sleep: own.sleep == null ? nameOf(night.sleepFrom) : null, hrv: own.hrv == null && night.hrv ? nameOf(night.hrvFrom) : null } };
 }
 
 export function view(store, state, monday, opts) {
@@ -37,7 +38,7 @@ export function view(store, state, monday, opts) {
     plan: P,
     json: {
       monday, today: E.iso(opts?.now ?? new Date()), thisWeek: week.today >= 0 && week.today < 7, now: week.now,
-      check: { ...(k ?? { sleep: null, hrv: null, legs: null }), score: week.today >= 0 && week.today < 7 ? E.readiness(week) : null, garmin: from }, load,
+      check: { ...(k ?? { sleep: null, hrv: null, legs: null }), score: week.today >= 0 && week.today < 7 ? E.readiness(week) : null, from }, load,
       sum: { min: total, hard: P.days.filter(d => d.kind === 'hard' || E.KINDS[d.kind]?.hard).length, off: P.days.filter(d => !d.min).length },
       days: P.days.map((d, i) => ({
         ...d, done: undefined, day: E.DAYS[i], today: i === week.today, label: E.label(d), name: d.past ? (d.min ? 'Ridden' : 'No ride recorded') : E.KINDS[d.kind].name, hard: d.kind === 'hard' || !!E.KINDS[d.kind]?.hard, fixed: !!E.KINDS[d.kind]?.fixed,

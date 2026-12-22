@@ -1,6 +1,6 @@
 // The AI services the rider can choose from. Prices, limits and data terms were checked on 22 December 2026
 // and change often, so check them again before editing.
-// `garmin` says whether Garmin data may ever go there. It is false wherever a service, or a free plan of it,
+// `garmin` says whether data from Garmin, or any other connected service, may ever go there. It is false wherever a service, or a free plan of it,
 // may train on what it is sent, because Garmin's terms don't allow that. The app can't see which plan a key is on.
 export const PROVIDERS = [
   {
