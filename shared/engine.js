@@ -1,0 +1,336 @@
+// The planning rules. Pure functions: no storage, network or page code.
+//
+// Everything is worked out from a `week` object, so the data behind it can come from
+// anywhere (Garmin, a file import, another service) without changing the rules:
+//   { dates[7], today: index or -1 (future week) or 7 (past week), now: minutes,
+//     check: {sleep,hrv,legs}|null, load: 'light'|'usual'|'heavy'|null,
+//     profile, goals[], locks{date}, days[7]: {events[], done[], rain, ice, dawn, dusk} }
+export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+export const GAP = 30; // minutes kept free on each side of a commitment
+export const KINDS = {
+  rest: { name: 'Rest day', min: 0 },
+  recovery: { name: 'Recovery spin', min: 40 },
+  endurance: { name: 'Endurance ride', min: 75 },
+  sweetspot: { name: 'Sweet spot', min: 65, hard: true },
+  threshold: { name: 'Threshold', min: 65, hard: true },
+  vo2: { name: 'Short hard efforts', min: 55, hard: true },
+  climb: { name: 'Climbing repeats', min: 75, hard: true },
+  long: { name: 'Long ride', min: 180 },
+  event: { name: 'Event day', min: 240, fixed: true }, // placed by an event goal, never picked by hand
+};
+export const GOAL_LIMITS = { hours: [1, 25], ftp: [80, 500], rest: [0, 5], long: [1, 8], strength: [1, 3] };
+
+export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
+export const toMin = t => { const m = /^(\d{1,2}):(\d\d)$/.exec(t || ''); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+export const dur = m => m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : '');
+export const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// Dates travel as YYYY-MM-DD in the rider's own time zone.
+export const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const parseDate = s => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || '');
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return iso(d) === s ? d : null;
+};
+export const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return iso(d); };
+export const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 864e5);
+export const mondayOf = s => addDays(s, -((parseDate(s).getDay() + 6) % 7));
+
+// Recovery out of 100, from whatever is known this morning. Null when nothing is known.
+export function readiness(week) {
+  const c = week.check;
+  if (!c) return null;
+  const parts = [];
+  if (c.sleep != null) parts.push([40, clamp((c.sleep - 4.5) / 3.5, 0, 1)]);
+  if (c.hrv) parts.push([30, { low: .15, unbalanced: .5, balanced: .9 }[c.hrv]]);
+  if (c.legs) parts.push([30, { heavy: .15, ok: .7, fresh: 1 }[c.legs]]);
+  if (!parts.length) return null;
+  const total = parts.reduce((a, p) => a + p[0], 0);
+  const score = parts.reduce((a, p) => a + p[0] * p[1], 0) / total * 100;
+  return Math.round(clamp(score + ({ light: 4, heavy: -12 }[week.load] ?? 0), 0, 100));
+}
+
+function windows(week, i) {
+  const p = week.profile;
+  let at = i === week.today ? Math.max(p.earliest, week.now + GAP) : p.earliest;
+  const out = [];
+  for (const e of [...week.days[i].events].sort((a, b) => a.start - b.start)) {
+    if (e.start - GAP > at) out.push([at, Math.min(e.start - GAP, p.latest)]);
+    at = Math.max(at, e.end + GAP);
+  }
+  if (p.latest > at) out.push([at, p.latest]);
+  return out;
+}
+
+// The best free start time for a session, or null when it does not fit.
+export function place(week, i, kind, min, wanted) {
+  if (!min) return { start: null, inside: false, light: true, q: 0 };
+  const { dawn, dusk, rain, ice } = week.days[i], pref = week.profile.prefer;
+  let best = null;
+  for (const [a, b] of windows(week, i)) {
+    for (let t = Math.ceil(a / 15) * 15; t + min <= b; t += 15) {
+      if (wanted != null && t !== wanted) continue;
+      const light = t >= dawn && t + min <= dusk, out = light && !rain && !ice;
+      let q = -t / 400;
+      if (pref === 'evening' && t < 960) q -= 4;
+      if (pref === 'morning' && t > 720) q -= 4;
+      if (t < 450) q -= 5;
+      if (t + min > 1230) q -= 5;
+      if (!out) q -= kind === 'long' ? 20 : KINDS[kind].hard ? 1 : 5;
+      if (!best || q > best.q) best = { start: t, q, light, inside: !out && week.profile.trainer };
+    }
+  }
+  return best;
+}
+
+// Where a week sits on the way to an event, counting back from the event's own week.
+// Every fourth week is easier, so the work has time to sink in.
+export const PHASES = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
+export function phaseOf(monday, eventDate) {
+  const left = Math.round(daysBetween(monday, mondayOf(eventDate)) / 7);
+  if (left < 0) return null;
+  const phase = left <= 1 ? 'taper' : left <= 3 ? 'peak' : left <= 9 ? 'build' : 'base', easy = left >= 4 && left % 4 === 1;
+  return { left, phase, easy, share: easy ? .65 : left === 0 ? .5 : { taper: .75, peak: .95, build: 1, base: .85 }[phase] };
+}
+export const nextEvent = (goals, from) => goals.filter(g => g.type === 'event' && parseDate(g.date) && g.date >= from).sort((a, b) => a.date < b.date ? -1 : 1)[0] ?? null;
+export function season(goals, today) {
+  const e = nextEvent(goals, today);
+  if (!e) return null;
+  const hours = goals.find(g => g.type === 'hours')?.target ?? 5, weeks = [];
+  for (let m = mondayOf(today); m <= e.date && weeks.length < 40; m = addDays(m, 7)) { const p = phaseOf(m, e.date); weeks.push({ monday: m, ...p, hours: +(hours * p.share).toFixed(1) }); }
+  return { name: e.name, date: e.date, weeks };
+}
+
+// What the goals ask of this week. The highest goal in the list wins.
+export function brief(week) {
+  const goals = week.goals, find = t => goals.find(g => g.type === t);
+  const lead = goals.find(g => ['ftp', 'event', 'long', 'hours'].includes(g.type)) ?? null;
+  const from = clamp(week.today, 0, 7), left = 7 - from;
+  const next = nextEvent(goals, week.dates[Math.min(from, 6)]), toNext = next ? daysBetween(week.dates[Math.min(from, 6)], next.date) : null;
+  const phase = next ? phaseOf(week.dates[0], next.date) : null, taper = phase?.phase === 'taper', here = next ? week.dates.indexOf(next.date) : -1;
+  const done = week.days.flatMap(d => d.done).filter(r => r.bike);
+  const doneMin = done.reduce((a, r) => a + r.min, 0), doneHard = done.filter(r => r.hard).length;
+
+  let target = (find('hours')?.target ?? 5) * 60;
+  if (phase) target = target * phase.share + (here >= from ? 240 : 0);
+  const r = week.today >= 0 && week.today < 7 ? readiness(week) : null;
+  if (r != null && r < 45) target = Math.max(60, target - 60);
+  // Missed rides are not crammed into the days that are left.
+  const total = doneMin + clamp(target - doneMin, 0, target * left / 7 * 1.4);
+  let want = target >= 360 ? 2 : target >= 180 ? 1 : 0;
+  if (r != null && r < 45 || taper || phase?.easy) want = Math.min(want, 1);
+  want = clamp(want - doneHard, 0, Math.ceil(left / 3));
+  const longGoal = find('long')?.target;
+  const longMin = Math.round(clamp(longGoal ? longGoal * 60 : target * .4, 90, 300) / 15) * 15;
+  const keys = lead?.type === 'ftp' ? ['threshold', 'sweetspot'] : lead?.type === 'event' && phase ? { base: ['sweetspot', next.flat ? 'threshold' : 'climb'], build: [next.flat ? 'sweetspot' : 'climb', 'threshold'], peak: ['vo2', next.flat ? 'threshold' : 'climb'], taper: ['vo2', 'sweetspot'] }[phase.phase] : ['sweetspot', 'vo2'];
+  return {
+    lead, next, toNext, phase, taper, here, r, target, total, doneMin, want, keys, longMin, from,
+    wantLong: !taper && target >= 240 && !done.some(x => x.min >= longMin * .8),
+    rest: find('rest')?.target ?? 1,
+  };
+}
+
+// Tries every sensible week and keeps the best scoring one. A week takes well under a second.
+export function plan(week) {
+  const b = brief(week), opts = [];
+  const doneDay = (d, i) => ({ i, date: week.dates[i], past: true, done: d.done, kind: d.done.some(r => r.hard && r.bike) ? 'hard' : null, min: d.done.filter(r => r.bike).reduce((a, r) => a + r.min, 0) });
+  for (let i = b.from; i < 7; i++) {
+    const day = week.days[i], base = { i, date: week.dates[i] };
+    if (i === week.today && day.done.some(r => r.bike)) { opts.push([{ ...doneDay(day, i), q: 0 }]); continue; }
+    const lock = week.locks[week.dates[i]];
+    if (lock) {
+      const p = place(week, i, lock.kind, lock.min, lock.start);
+      opts.push([{ ...base, kind: lock.kind, min: lock.min, start: p?.start ?? null, inside: !!p?.inside, light: p?.light ?? true, locked: true, wanted: lock.start ?? null, clash: !p, q: 0 }]);
+      continue;
+    }
+    if (i === b.here) { opts.push([{ ...base, kind: 'event', min: 240, start: 540, light: true, q: 0 }]); continue; }
+    const known = b.r ?? 72, r = i === week.today ? known : i === week.today + 1 && week.today >= 0 ? Math.max(known, Math.round((known + 75) / 2)) : 75;
+    const tired = Math.max(0, 65 - r), worn = Math.max(0, 45 - r), draining = day.events.some(e => e.draining);
+    const list = [{ ...base, kind: 'rest', min: 0, start: null, light: true, q: worn ? 8 : 0 }];
+    const tryKinds = [['recovery', 40], ['endurance', 60], ['endurance', 90], ...b.keys.map(k => [k, KINDS[k].min])];
+    if (b.wantLong) tryKinds.push(['long', b.longMin]);
+    for (const [kind, min] of tryKinds) {
+      if (b.here === i + 1 && min > 60) continue; // the day before an event stays easy
+      const p = place(week, i, kind, min);
+      if (!p) continue;
+      const hard = KINDS[kind].hard;
+      let q = p.q / 2;
+      if (hard || kind === 'long') {
+        if (tired) q -= 10 + tired * 2;
+        if (draining) q -= 16;
+      }
+      if (hard && i === week.today && b.r != null && b.r >= 70) q += 14; // use a good day while you have it
+      if (kind === 'long') q += (i > 4 ? 6 : -6) - (p.light ? 0 : 20) - (day.rain || day.ice ? 8 : 0);
+      if (kind === 'endurance' && worn) q -= (10 + worn) * min / 60;
+      if (kind === 'recovery') q += worn ? 6 : -4;
+      list.push({ ...base, kind, min, start: p.start, inside: p.inside, light: p.light, q });
+    }
+    opts.push(list);
+  }
+  const before = week.days.slice(0, b.from).map(doneDay);
+  const restDone = before.filter(d => !d.min).length, last = before.at(-1);
+  let best = [], top = -Infinity;
+  const cur = [];
+  const go = (n, q, mins, hard, longs, rests, prev) => {
+    if (n === opts.length) {
+      const gap = (mins - b.total) / 60;
+      q -= gap > 0 ? gap * 14 : -gap * 10;
+      q -= 22 * Math.abs(hard - b.want) + Math.max(0, b.rest - rests) * 30;
+      q -= longs > 1 ? 40 * (longs - 1) : b.wantLong && !longs ? 26 : 0;
+      if (q > top) { top = q; best = cur.slice(); }
+      return;
+    }
+    for (const o of opts[n]) {
+      const level = o.kind === 'hard' || KINDS[o.kind]?.hard ? 2 : o.kind === 'long' || o.kind === 'event' ? 1 : 0;
+      let p = level && prev ? (level + prev === 4 ? 26 : 7) : 0;
+      if (level === 2) for (let j = 0; j < n; j++) if (cur[j].kind === o.kind) p += 9;
+      cur[n] = o;
+      go(n + 1, q + o.q - p, mins + (o.past ? 0 : o.min), hard + (level === 2 && !o.past), longs + (level === 1), rests + !o.min, level);
+    }
+  };
+  go(0, 0, b.doneMin, 0, 0, restDone, last?.kind === 'hard' ? 2 : last?.min >= 150 ? 1 : 0);
+  const days = [...before, ...best.map(({ q, ...d }) => d)];
+  addStrength(week, b, days);
+  return { brief: b, days };
+}
+
+// One plain call for today: push, hold back or rest, with the main reason.
+export function verdict(week, { days }) {
+  const d = days[week.today], r = readiness(week);
+  if (!d) return null;
+  if (d.past) return { call: 'done', title: 'Done for today', text: 'You have already ridden.' };
+  const K = KINDS[d.kind], events = week.days[week.today].events, call = d.kind === 'rest' ? 'rest' : K.hard || d.kind === 'long' || d.kind === 'event' ? 'push' : 'hold';
+  const why = r != null && r < 45 ? 'Your recovery is low.' : week.load === 'heavy' && call !== 'push' ? 'The last seven days were heavy.' : events.some(e => e.draining) && call !== 'push' ? 'Today is already draining.'
+    : r != null && r < 65 && call !== 'push' ? 'You are only partly recovered.' : call === 'push' ? (r != null && r >= 65 ? 'You are recovered and there is room for it.' : r == null ? 'It is a key day in your week. Check in first if you feel off.' : 'It is a key day, so ease off if your legs disagree.') : 'Easy days are what make the hard ones work.';
+  return { call, title: { push: 'Push today', hold: 'Hold back today', rest: 'Rest today' }[call], text: why };
+}
+
+// Strength fits around the riding: never the day before a hard or long ride, and spread through the week.
+export const STRENGTH_MIN = 30;
+function addStrength(week, b, days) {
+  const goal = week.goals.find(g => g.type === 'strength');
+  if (!goal || b.phase?.left === 0) return;
+  let need = Math.min(b.taper || b.phase?.easy ? 1 : 3, Math.round(goal.target * (7 - b.from) / 7));
+  const big = d => d && (KINDS[d.kind]?.hard || d.kind === 'long' || d.kind === 'event'), picked = [];
+  while (need-- > 0) {
+    let best = null;
+    for (const d of days) {
+      if (d.past || d.strength || d.kind === 'event' || big(days[d.i + 1]) || week.skips?.[d.date] || d.i === week.today && b.r != null && b.r < 45) continue;
+      const busy = { ...week, days: week.days.map((x, i) => i === d.i && d.start != null ? { ...x, events: [...x.events, { start: d.start, end: d.start + d.min }] } : x) };
+      const p = place(busy, d.i, 'recovery', STRENGTH_MIN);
+      if (!p) continue;
+      const near = Math.min(9, ...picked.map(i => Math.abs(i - d.i)));
+      const q = (d.kind === 'long' ? -6 : 0) + (near < 2 ? -12 : near < 3 ? -3 : 0) + p.q / 10 - (week.days[d.i].events.some(e => e.draining) ? 4 : 0);
+      if (!best || q > best.q) best = { q, d, start: p.start };
+    }
+    if (!best) return;
+    best.d.strength = { start: best.start, min: STRENGTH_MIN }; picked.push(best.d.i);
+  }
+}
+
+// The shape of a session as [minutes, percent of FTP].
+export function segments(kind, min) {
+  if (!min) return [];
+  if (kind === 'event') return [[min, 72]];
+  if (kind === 'recovery') return [[min, 50]];
+  const set = { sweetspot: [3, 12, 4, 91, 55], threshold: [4, 8, 4, 100, 55], vo2: [5, 3, 3, 115, 50], climb: [5, 6, 5, 97, 50] }[kind];
+  if (!set) return min < 35 ? [[min, 65]] : [[10, 55], [min - 20, 68], [10, 55]];
+  let [n, on, off, hi, lo] = set;
+  const len = k => k * on + (k - 1) * off;
+  while (n > 1 && len(n) + 12 > min) n--;
+  while (len(n + 1) + 25 <= min && n < 8) n++;
+  if (len(n) + 6 > min) return [[min, 60]];
+  const left = min - len(n), warm = Math.ceil(left * .6), mid = [];
+  for (let i = 0; i < n; i++) { mid.push([on, hi]); if (i < n - 1) mid.push([off, lo]); }
+  return [[warm, 58], ...mid, [left - warm, 50]];
+}
+
+export function target(profile, kind, min) {
+  const seg = segments(kind, min), hard = seg.filter(s => s[1] > 80);
+  const watts = profile.power && profile.ftp ? p => Math.round(profile.ftp * p / 500) * 5 : null;
+  if (!seg.length) return 'No riding. Walk or stretch if you feel like it';
+  if (kind === 'event') return 'Start easier than feels right, and eat early';
+  if (hard.length) {
+    const p = hard[0][1];
+    return `${hard.length} × ${hard[0][0]} min ${watts ? `at ${watts(p - 3)} to ${watts(p + 3)} W` : `at ${p > 105 ? 9 : p > 95 ? 8 : 7} out of 10 effort`}, easy between`;
+  }
+  if (kind === 'recovery') return watts ? `Stay under ${watts(55)} W` : 'Very easy, 2 out of 10 effort';
+  return watts ? `Steady at ${watts(60)} to ${watts(75)} W` : 'Steady, you can still talk in sentences';
+}
+
+export const label = d => d.past ? (d.min ? `${dur(d.min)} ridden` : 'No ride recorded') : d.min ? `${KINDS[d.kind].name}, ${dur(d.min)}` : KINDS[d.kind].name;
+
+export function reasons(week, P, i) {
+  const x = P.days[i], b = P.brief, day = week.days[i], out = [];
+  if (x.past) return [['Done', x.min ? 'Counted in this week’s hours and your training load.' : 'If you rode, add it on the Rides page.']];
+  const K = KINDS[x.kind];
+  const events = day.events.length ? day.events.map(e => `${e.title} ${e.allDay ? 'all day' : `${hm(e.start)} to ${hm(e.end)}`}`).join(', ') : '';
+  if (x.kind === 'event') {
+    out.push(['Goal', `${b.next.name}. The days before it are kept light.`]);
+    const over = day.events.filter(e => e.start < 780 && e.end > 540).map(e => e.title);
+    if (over.length) out.push(['Clash', `This overlaps with ${over.join(' and ')}.`]);
+    return out;
+  }
+  if (x.clash) out.push(['Clash', x.wanted != null ? `Your chosen time of ${hm(x.wanted)} isn’t free.` : `There is no free ${dur(x.min)} gap.`]);
+  if (x.locked) out.push(['Your choice', 'You set this one, so the rest of the week is planned around it.']);
+  if (i === week.today) {
+    if (b.r == null) out.push(['Recovery', 'You haven’t checked in this morning, so this assumes a normal day.']);
+    else {
+      const c = week.check, bits = [c.sleep != null && `${+c.sleep.toFixed(1)} h sleep`, c.hrv && `${c.hrv} HRV`, c.legs && `${c.legs === 'ok' ? 'normal' : c.legs} legs`, week.load === 'heavy' && 'a heavy week of training', week.load === 'light' && 'a light week of training'].filter(Boolean);
+      out.push(['Recovery', `${b.r} out of 100 from ${bits.join(', ')}. ` + (b.r < 45 ? 'That is too low for hard work.' : b.r < 65 ? 'Hard work is better kept for another day.' : K.hard ? 'Good enough for hard work.' : 'Hard work is possible, but it fits better on another day.')]);
+    }
+  } else if (i === week.today + 1 && b.r != null && b.r < 65) out.push(['Recovery', 'You are tired today, so tomorrow is judged carefully too.']);
+  out.push(['Calendar', events ? events + (x.start != null ? `. This fits at ${hm(x.start)}.` : '.') : 'Nothing booked.']);
+  if (day.events.some(e => e.draining)) out.push(['Commitments', 'Marked as a draining day' + (K.hard || x.kind === 'long' ? '.' : ', so nothing hard is planned.')]);
+  if (x.start != null) {
+    if (day.ice) out.push(['Weather', x.inside ? 'It could be icy, so this one is indoors.' : 'It could be icy, so check the roads first.']);
+    else if (day.rain) out.push(['Weather', x.inside ? 'Rain is forecast, so this one is indoors.' : 'Rain is forecast, so dress for it.']);
+    if (!x.light && !(x.inside && (day.rain || day.ice))) out.push(['Daylight', x.inside ? 'Some of this would be in the dark, so it’s indoors.' : 'Some of this ride is in the dark, so take lights.']);
+  }
+  if (x.strength) out.push(['Strength', `${STRENGTH_MIN} minutes at ${hm(x.strength.start)}: squats, split squats, hip hinges and planks, 2 or 3 sets of 8. Stop well short of failure.`]);
+  if (b.phase && x.kind !== 'rest') out.push(['Season', b.phase.easy ? 'An easier week, so the last few can sink in.' : { base: 'Base phase: steady work that everything else builds on.', build: 'Build phase: harder sessions aimed at your event.', peak: 'Peak phase: sharp and specific.', taper: 'Taper: less riding, so you arrive fresh.' }[b.phase.phase]]);
+  const L = b.lead;
+  if (K.hard && L) out.push(['Goal', { ftp: `Builds towards an FTP of ${L.target} W.`, event: b.next ? `Prepares you for ${b.next.name}, ${count(Math.round(b.toNext / 7), 'week')} away.` : 'Builds strength for your event.', hours: 'Adds quality to your weekly hours.', long: 'Builds the strength for longer rides.' }[L.type]]);
+  else if (x.kind === 'long') out.push(['Goal', 'The biggest ride of the week, for endurance.']);
+  else if (x.kind === 'rest' && !x.locked) out.push(['Goal', b.taper ? 'Your event is close, so rest matters more than training now.' : 'Rest is when your body adapts to the hard days.']);
+  else if (x.kind === 'endurance') out.push(['Goal', `Adds easy time towards ${+(b.target / 60).toFixed(1)} hours this week.`]);
+  return out;
+}
+
+export function progress(week, P, g) {
+  const D = P.days, total = D.reduce((a, d) => a + d.min, 0) / 60;
+  const hard = D.filter(d => d.kind === 'hard' || KINDS[d.kind]?.hard).length, long = Math.max(...D.map(d => d.min));
+  if (g.type === 'hours') return `${total.toFixed(1)} of ${g.target} hours this week`;
+  if (g.type === 'ftp') return `${count(hard, 'hard session')} this week`;
+  if (g.type === 'rest') return `${count(D.filter(d => !d.min).length, 'day')} off this week`;
+  if (g.type === 'strength') return `${count(D.filter(d => d.strength).length, 'session')} planned this week`;
+  if (g.type === 'long') return `Longest ride is ${dur(long)}`;
+  if (g.type === 'event') {
+    if (!parseDate(g.date)) return 'Add a date';
+    const n = daysBetween(week.dates[clamp(week.today, 0, 6)], g.date);
+    return n < 0 ? 'This date has passed' : n < 14 ? `${count(n, 'day')} to go` : `${count(Math.round(n / 7), 'week')} to go`;
+  }
+  return 'Used when you plan with the AI';
+}
+
+export const goalText = g => ({
+  hours: () => `ride ${g.target} hours a week`, ftp: () => `raise FTP to ${g.target} W`,
+  strength: () => `${count(g.target, 'strength session')} a week`,
+  rest: () => `at least ${count(g.target, 'rest day')} a week`, long: () => `a long ride of ${g.target} hours`,
+  event: () => g.name + (parseDate(g.date) ? ` on ${parseDate(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''),
+  own: () => g.name,
+}[g.type])();
+
+// What moved between two versions of the same week.
+export function diff(A, B) {
+  return B.days.filter((x, i) => { const y = A.days[i]; return !x.past && !y.past && (x.kind !== y.kind || x.min !== y.min || x.start !== y.start); }).map(x => {
+    const y = A.days[x.i], same = x.kind === y.kind && x.min === y.min;
+    return {
+      date: x.date, day: DAYS[x.i],
+      from: same && y.start != null ? hm(y.start) : label(y),
+      to: same ? (x.start != null ? `${label(x)} at ${hm(x.start)}` : 'no free gap') : label(x),
+    };
+  });
+}

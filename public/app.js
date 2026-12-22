@@ -1,0 +1,313 @@
+// The page. The server works everything out; this file draws the answer and sends changes back.
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const mins = t => { const [h, m] = (t || '').split(':'); return +h * 60 + +m; };
+const dur = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+const day = s => { const [y, m, d] = s.split('-'); return new Date(+y, m - 1, +d); };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plus = (s, n) => { const d = day(s); d.setDate(d.getDate() + n); return iso(d); };
+const show = (s, o) => day(s).toLocaleDateString('en-GB', o);
+const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const KINDS = { rest: 'Rest day', recovery: 'Recovery spin', endurance: 'Endurance ride', sweetspot: 'Sweet spot', threshold: 'Threshold', vo2: 'Short hard efforts', climb: 'Climbing repeats', long: 'Long ride' };
+
+let V = null, week = null, sel = null, open = false, busy = null, pending = '', timer;
+function toast(t) { $('toast').textContent = t; clearTimeout(timer); timer = setTimeout(() => { $('toast').textContent = ''; }, 6000); }
+async function api(path, { method = 'POST', body, raw, signal } = {}) {
+  let r;
+  try { r = await fetch('/api/' + path, { method, signal, headers: { 'x-ride-planner': '1', ...(raw ? { 'content-type': 'application/octet-stream' } : body ? { 'content-type': 'application/json' } : {}) }, body: raw ?? (body && JSON.stringify(body)) }); } catch (e) { throw e.name === 'AbortError' ? e : new Error('The app isn’t running. Start it again and reload this page.'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { code: j.code });
+  return j;
+}
+const run = async f => { try { return await f(); } catch (e) { toast(e.message); } };
+function take(v) {
+  const moved = week !== v.monday; V = v; week = v.monday;
+  if (moved || !v.days.some(d => d.date === sel)) { sel = (v.days.find(d => d.today) ?? v.days[0]).date; open = false; }
+  render();
+}
+const load = w => run(async () => take(await api('view' + (w ? '?week=' + w : ''), { method: 'GET' })));
+const change = (...changes) => run(async () => take(await api('change', { body: { week, changes } })));
+const picked = () => V.days.find(d => d.date === sel);
+// A fixed copy of the selected session with some fields changed.
+const pin = (d, more) => change({ op: 'set_session', date: d.date, kind: d.kind, minutes: d.min, ...(d.wanted != null ? { start: hm(d.wanted) } : {}), ...more });
+
+const SEGS = [['hrv', 'HRV', [['low', 'Low'], ['unbalanced', 'Unbalanced'], ['balanced', 'Balanced']]], ['legs', 'Legs', [['heavy', 'Heavy'], ['ok', 'Normal'], ['fresh', 'Fresh']]]];
+$('segs').innerHTML = SEGS.map(([k, n, o]) => `<fieldset><legend>${n}</legend><div class="seg">${o.map(([v, t]) => `<label><input type="radio" name="${k}" id="${k}-${v}" value="${v}"><span>${t}</span></label>`).join('')}</div></fieldset>`).join('');
+
+function render() {
+  route();
+  if (!V.setup) return;
+  const focus = document.activeElement?.id, d = picked(), c = V.check;
+  $('when').textContent = (d.today ? 'Today, ' : '') + show(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
+  $('title').textContent = d.label;
+  $('sub').textContent = d.past ? d.rides.map(r => r.name).join(', ') : (d.start != null ? `${hm(d.start)} ${d.inside ? 'indoors' : 'outdoors'}. ` : d.clash ? 'No free time for this yet. ' : '') + d.target + '.';
+  $('prof').innerHTML = d.segments.map(([m, p]) => `<i class="${p > 80 ? 'h' : ''}" style="flex:${m};height:${p / 1.18}%"></i>`).join('') || `<span>${d.past && d.min ? 'Well ridden' : d.past ? 'Nothing recorded' : 'Nothing to ride'}</span>`;
+  $('prof').setAttribute('aria-label', d.segments.length ? 'Effort over the ride. ' + d.target : 'No session');
+  $('why').innerHTML = d.reasons.map(([a, b]) => `<div><dt${a === 'Clash' ? ' class="clash"' : ''}>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('');
+
+  $('check').hidden = !V.thisWeek;
+  $('ready').textContent = c.score ?? '';
+  $('readytext').textContent = c.score == null ? 'How do you feel? Set any of these and today’s ride adjusts.' : 'Recovery out of 100.';
+  $('call').hidden = !V.verdict; if (V.verdict) { $('call').className = 'call ' + V.verdict.call; $('call').innerHTML = `<b>${V.verdict.title}.</b> ${V.verdict.text}`; }
+  $('sleep').value = c.sleep ?? 7.5; $('sleep').classList.toggle('unset', c.sleep == null);
+  $('sleepv').textContent = c.sleep == null ? 'not set' : `${c.sleep} h${c.garmin.sleep ? ' from Garmin' : ''}`;
+  for (const [k, , o] of SEGS) for (const [v] of o) $(k + '-' + v).checked = c[k] === v;
+  $('loadtext').textContent = V.load.state ? `Training load is ${V.load.week} over the last 7 days. Your usual week is ${V.load.usual}.` : 'Training load counts once you have three weeks of rides.';
+
+  $('weekname').textContent = V.thisWeek ? 'Your week' : 'Week of ' + show(V.monday, { day: 'numeric', month: 'long' });
+  $('now').disabled = V.thisWeek; $('undo').disabled = !V.canUndo;
+  $('sum').textContent = `${dur(V.sum.min)} of riding, ${many(V.sum.hard, 'hard session')}, ${many(V.sum.off, 'day')} off.`;
+  $('changed').innerHTML = !V.changed ? '' : V.changed.length ? '<b>The plan adjusted</b><br>' + V.changed.map(c => `${c.day}: ${esc(c.from)} is now ${esc(c.to)}`).join('<br>') : 'Saved. The sessions stay the same.';
+  $('ics').href = '/api/calendar?week=' + week;
+  drawWeek(); goals(); drawSeason(); log();
+  if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
+}
+const pct = m => (m - 360) / 9.6;
+const block = (a, b, cls, t) => { const l = Math.max(0, pct(a)), r = Math.min(100, pct(b)); return r > l ? `<i class="${cls}" style="left:${l}%;width:${r - l}%" title="${esc(t)}">${cls ? '' : esc(t)}</i>` : ''; };
+function drawWeek() {
+  $('week').innerHTML = V.days.map(d => {
+    const note = d.clash ? '<span class="clash">Doesn’t fit</span>' : d.past ? (d.min ? dur(d.min) : '') : [d.min ? dur(d.min) : 'No riding', d.start != null ? hm(d.start) : '', d.strength ? 'strength ' + hm(d.strength.start) : '', d.locked ? 'fixed by you' : ''].filter(Boolean).join(', ');
+    const on = open && d.date === sel;
+    return `<div class="day${d.date === sel ? ' sel' : ''}${d.today ? ' now' : ''}" data-day="${d.date}"><button class="pick" id="day-${d.date}" data-pick="${d.date}" aria-expanded="${on}"${d.past || !d.min || d.fixed ? '' : ' draggable="true"'}><span class="dn">${d.day.slice(0, 3)}<br>${day(d.date).getDate()}</span><span><strong>${esc(d.name)}</strong><span class="small">${note}</span></span><span class="track">${d.events.filter(e => !e.allDay).map(e => block(e.start, e.end, '', e.title)).join('')}${d.rides.map(r => block(r.start, r.start + r.min, r.hard ? 'h' : 's', r.name)).join('')}${d.start != null ? block(d.start, d.start + d.min, d.hard ? 'h' : 's', d.name) : ''}${d.strength ? block(d.strength.start, d.strength.start + d.strength.min, 'w', 'Strength') : ''}</span></button>${on ? editor(d) : ''}</div>`;
+  }).join('');
+}
+function editor(d) {
+  const later = d.date >= V.today, times = [];
+  const swaps = V.days.filter(x => !x.past && !x.fixed && x.date !== d.date);
+  const p = V.profile; for (let t = Math.ceil(p.earliest / 15) * 15; t < p.latest; t += 15) times.push(t);
+  const tools = d.past ? '' : d.fixed ? '<p>This comes from your event goal. Change the date there to move it.</p>' : `<div class="row">
+<label>Session<br><select id="swap" data-act="kind">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}"${k === d.kind ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+${d.min ? `<label>Start<br><select id="start" data-act="start"><option value="">Best gap${d.start != null && d.wanted == null ? ', ' + hm(d.start) : ''}</option>${times.map(t => `<option value="${hm(t)}"${d.wanted === t ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>` : ''}
+${d.min && swaps.length ? `<label>Swap with<br><select id="move" data-act="move"><option value="">Choose a day</option>${swaps.map(x => `<option value="${x.date}">${x.day}</option>`).join('')}</select></label>` : ''}</div>
+<div class="row">${d.min ? `<button id="less" data-act="less"${d.min <= 20 ? ' disabled' : ''}>15 min shorter</button><button id="more" data-act="more"${d.min >= 420 ? ' disabled' : ''}>15 min longer</button><button id="skip" data-act="skip">Rest instead</button>` : ''}${d.locked ? '<button id="free" data-act="free">Let the plan decide</button>' : '<button id="keep" data-act="keep">Keep this fixed</button>'}${d.strength ? '<button id="nostr" data-act="nostr">Move strength elsewhere</button>' : d.noStrength ? '<button id="str" data-act="str">Allow strength here</button>' : ''}${d.segments.length ? `<a class="btn" href="/api/workout/${d.date}">Download for Zwift</a>` : ''}</div>`;
+  return `<div class="edit">${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label><button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
+${later ? `<form id="addev"><label for="evt">Add a commitment<input id="evt" maxlength="80" placeholder="Exam" required></label><label for="eva">From<input id="eva" type="time" value="18:00" required></label><label for="evb">To<input id="evb" type="time" value="19:00" required></label><button>Add</button><label class="tick" style="grid-column:1/-1"><input id="evh" type="checkbox"><span>It will be draining, so keep the riding easy</span></label></form>` : ''}</div>`;
+}
+const PHASE = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
+function drawSeason() {
+  const s = V.season; $('seasonband').hidden = !s; if (!s) return;
+  const top = Math.max(...s.weeks.map(w => w.hours)), now = s.weeks[0];
+  $('seasonname').textContent = 'The way to ' + s.name;
+  $('seasontext').textContent = `${V.goals.find(g => g.type === 'event' && g.date === s.date).progress}. You are in the ${PHASE[now.phase].toLowerCase()} phase${now.easy ? ', in an easier week' : ''}, aiming for about ${now.hours} hours${now.left === 0 ? ' plus the event' : ''}. Every fourth week is easier.`;
+  $('season').innerHTML = s.weeks.map((w, i) => `<li class="${i ? '' : 'on'}${w.easy ? ' easy' : ''}" title="${show(w.monday, { day: 'numeric', month: 'short' })}: ${PHASE[w.phase]}, ${w.hours} hours${w.easy ? ', easier' : ''}"><i style="height:${w.hours / top * 105}px"></i><span>${!i || s.weeks[i - 1].phase !== w.phase ? PHASE[w.phase] : ''}</span></li>`).join('');
+}
+function goals() {
+  const typing = $('goals').contains(document.activeElement) && document.activeElement.matches('input');
+  if (typing && $('goals').children.length === V.goals.length) { V.goals.forEach(g => { const p = $('p-' + g.id); if (p) p.textContent = g.progress; }); return; }
+  const num = (g, a, b, st) => `<input type="number" id="t-${g.id}" data-goal="${g.id}" data-f="target" min="${a}" max="${b}" step="${st}" value="${g.target}" aria-label="Target">`;
+  const F = {
+    hours: g => `Ride ${num(g, 1, 25, .5)} hours a week`, ftp: g => `Raise FTP to ${num(g, 80, 500, 1)} W`, rest: g => `Rest at least ${num(g, 0, 5, 1)} days a week`, strength: g => `${num(g, 1, 3, 1)} strength sessions a week`, long: g => `One long ride of ${num(g, 1, 8, .5)} hours`,
+    event: g => `<input type="text" id="n-${g.id}" data-goal="${g.id}" data-f="name" maxlength="80" value="${esc(g.name)}" aria-label="Event name"><input type="date" id="d-${g.id}" data-goal="${g.id}" data-f="date" value="${esc(g.date)}" aria-label="Event date"><select id="f-${g.id}" data-goal="${g.id}" data-f="flat" aria-label="Terrain"><option value="">Hilly</option><option value="1"${g.flat ? ' selected' : ''}>Mostly flat</option></select>`,
+    own: g => `<input type="text" id="n-${g.id}" data-goal="${g.id}" data-f="name" maxlength="160" value="${esc(g.name)}" aria-label="Your goal">`,
+  };
+  $('goals').innerHTML = V.goals.map((g, i) => `<li><button data-up="${g.id}" id="u-${g.id}" aria-label="Move goal up"${i ? '' : ' disabled'} style="padding:0">↑</button><div class="f">${F[g.type](g)}</div><span class="p" id="p-${g.id}">${esc(g.progress)}</span><button class="bare" data-del="${g.id}">Remove</button></li>`).join('') || '<li style="display:block">No goals yet. The plan is using about 5 hours a week.</li>';
+}
+
+const HELLO = 'Tell me what you’re aiming for and what your week looks like. I’ll suggest changes, and you decide whether to use them.';
+const CHIPS = ['Build a plan with me, ask me what you need', 'I slept badly and my legs are heavy', 'I have less time to ride this week', 'Why is this week planned like this?'];
+$('chips').innerHTML = CHIPS.map((c, i) => `<button type="button" id="chip-${i}" data-chip>${c}</button>`).join('');
+function log() {
+  const list = [{ who: 'ai', text: HELLO }, ...V.messages, ...(busy ? [{ who: 'me', text: pending }] : [])], L = $('log');
+  const html = list.map(m => {
+    const offer = !m.notes ? '' : `<div class="offer"><b>${{ open: 'Suggested changes', used: 'Applied', no: 'Not used' }[m.state]}</b><ul>${m.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${m.state !== 'open' ? '' : `<div><b>What would move</b>${m.moves.length ? '<ul>' + m.moves.map(c => `<li>${c.next ? 'Next ' : ''}${c.day}: ${esc(c.to)}</li>`).join('') + '</ul>' : '<p>The sessions stay the same.</p>'}</div><div class="row"><button class="go" data-use="${m.id}">Apply</button><button data-no="${m.id}">No thanks</button></div>`}</div>`;
+    return `<div class="msg ${m.who === 'me' ? 'me' : ''}">${esc(m.text)}</div>${offer}`;
+  }).join('') + (busy ? '<div class="msg small">Thinking about your week…</div>' : '');
+  if (L.dataset.html !== html) { L.innerHTML = html; L.dataset.html = html; L.scrollTop = 1e6; }
+  $('chips').style.display = V.messages.length || busy ? 'none' : '';
+  $('send').disabled = !!busy; $('stop').hidden = !busy; $('clear').hidden = !V.messages.length || !!busy;
+  if (!V.ai && !$('ainote').textContent) $('ainote').innerHTML = 'Pick an AI and add its key in <a href="#settings">Settings</a> to use this. Some are free.';
+  if (V.ai && $('ainote').querySelector('a')) $('ainote').textContent = '';
+  if (V.ai && V.sharing === false && !$('ainote').textContent) $('ainote').innerHTML = 'Your Garmin data is not shared with the AI. You can change that in <a href="#settings">Settings</a>.';
+}
+async function send(text) {
+  text = text.trim(); if (!text || busy) return;
+  const c = busy = new AbortController(); pending = text; $('say').value = ''; $('ainote').textContent = ''; log();
+  try { const v = await api('chat', { body: { week, text }, signal: c.signal }); busy = null; take(v); } catch (e) {
+    busy = null; $('say').value = text;
+    if (e.name !== 'AbortError') { if (e.code === 'ai_key') $('ainote').innerHTML = esc(e.message) + ' <a href="#settings">Open Settings</a>'; else $('ainote').textContent = e.message + ' Your message is still here.'; }
+    log();
+  }
+}
+
+// ---- Rides
+const drawRides = r => {
+  const bikes = r.rides.filter(x => x.bike), monday = plus(r.today, -((day(r.today).getDay() + 6) % 7));
+  const weeks = Array.from({ length: 8 }, (_, i) => { const a = plus(monday, (i - 7) * 7), b = plus(a, 7); return { a, h: bikes.filter(x => x.date >= a && x.date < b).reduce((t, x) => t + x.min, 0) / 60 }; }), top = Math.max(...weeks.map(w => w.h), 1);
+  $('loadsum').textContent = !r.rides.length ? 'No rides yet. Import .fit files, add one by hand or connect Garmin in Settings.' : r.load.state ? `Your load is ${r.load.week} over the last 7 days, ${{ light: 'lighter than', usual: 'close to', heavy: 'heavier than' }[r.load.state]} your usual week of ${r.load.usual}.` : `Your load is ${r.load.week} over the last 7 days. Three weeks of rides are needed before it can be compared.`;
+  $('bars').innerHTML = r.rides.length ? weeks.map((w, i) => `<div><span class="small">${i === 7 ? 'This week' : show(w.a, { day: 'numeric', month: 'short' })}</span><span><i style="width:${w.h / top * 100}%"></i>${w.h.toFixed(1)} h</span></div>`).join('') : '';
+  $('ridelist').innerHTML = r.rides.slice(0, 200).map(x => `<div class="ride"><span>${show(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span><b>${esc(x.name)}</b><span>${dur(x.min)}${x.km ? `, ${x.km} km` : ''}, load ${x.load} from ${x.by}${x.bike ? '' : ', not a ride'}</span><button class="bare" data-ride="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button>${x.review != null ? `<div class="rev"><p>${esc(x.review)}</p><span class="row"><select data-felt="${x.id}" aria-label="How it felt"><option value="">How did it feel?</option>${[['easy', 'Felt easy'], ['steady', 'Felt steady'], ['hard', 'Felt hard']].map(([v, n]) => `<option value="${v}"${x.effort === v ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.source === 'garmin' && !(V?.sharing) ? '<a class="small" href="#settings">Share Garmin data to ask the AI</a>' : `<button data-review="${esc(x.name)}|${x.date}">Ask the AI</button>`}</span></div>` : ''}</div>`).join('');
+  $('r-date').max = r.today; if (!$('r-date').value) $('r-date').value = r.today;
+};
+// ---- Trends
+let T = null;
+function chart(id, dates, lines, unit, zero = true) {
+  const box = $(id), vals = lines.flatMap(l => l.data).filter(v => v != null);
+  if (vals.length < 2) { box.innerHTML = '<p class="small">Not enough data yet.</p>'; return; }
+  const w = box.clientWidth, h = 220, L = 36, R = 12, B = 24, lo0 = zero ? 0 : Math.min(...vals), hi0 = Math.max(...vals);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => (hi0 - lo0) / s <= 4) ?? 500, lo = Math.floor(lo0 / step) * step, hi = Math.max(lo + step, Math.ceil(hi0 / step) * step);
+  const X = i => L + i / Math.max(1, dates.length - 1) * (w - L - R), Y = v => 10 + (hi - v) / (hi - lo) * (h - 10 - B);
+  const path = d => { let s = '', up = true; d.forEach((v, i) => { if (v == null) { up = true; return; } s += `${up ? 'M' : 'L'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; up = false; }); return s; };
+  let ticks = ''; for (let v = lo; v <= hi; v += step) ticks += `<line x1="${L}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  const lone = l => l.data.map((v, i) => v != null && l.data[i - 1] == null && l.data[i + 1] == null ? `<circle cx="${X(i)}" cy="${Y(v)}" r="2.5" fill="${l.color}"/>` : '').join('');
+  box.innerHTML = `<div class="tip small" aria-live="polite"></div><svg viewBox="0 0 ${w} ${h}" role="img" tabindex="0" aria-label="${lines.map(l => l.name).join(' and ')} by day. Use the arrow keys to read values.">${ticks}<text x="${L}" y="${h - 4}">${show(dates[0], { day: 'numeric', month: 'short' })}</text><text x="${w - R}" y="${h - 4}" text-anchor="end">${show(dates.at(-1), { day: 'numeric', month: 'short' })}</text>${lines.map(l => `<path d="${path(l.data)}" fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${lone(l)}`).join('')}<g class="at"></g></svg>
+<details><summary>Show as a table</summary><div style="overflow-x:auto;max-height:300px"><table><tr><th>Date</th>${lines.map(l => `<th>${l.name}</th>`).join('')}</tr>${dates.map((d, i) => lines.some(l => l.data[i] != null) ? `<tr><td>${show(d, { day: 'numeric', month: 'short' })}</td>${lines.map(l => `<td>${l.data[i] ?? ''}</td>`).join('')}</tr>` : '').reverse().join('')}</table></div></details>`;
+  const svg = box.querySelector('svg'), tip = box.querySelector('.tip'), at = box.querySelector('.at'); let cur = dates.length - 1;
+  const see = i => { cur = Math.min(dates.length - 1, Math.max(0, i)); tip.innerHTML = `${show(dates[cur], { weekday: 'short', day: 'numeric', month: 'short' })}: ` + lines.map(l => `<b>${l.data[cur] == null ? 'no data' : l.data[cur] + unit}</b>${lines.length > 1 ? ' ' + l.name.toLowerCase() : ''}`).join(', '); at.innerHTML = `<line x1="${X(cur)}" x2="${X(cur)}" y1="10" y2="${h - B}" stroke="var(--mute)"/>` + lines.map(l => l.data[cur] == null ? '' : `<circle cx="${X(cur)}" cy="${Y(l.data[cur])}" r="5" fill="${l.color}" stroke="var(--bg)" stroke-width="2"/>`).join(''); };
+  svg.onpointermove = svg.onpointerdown = e => see(Math.round((e.clientX - svg.getBoundingClientRect().left - L) / (w - L - R) * (dates.length - 1)));
+  svg.onkeydown = e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); see(cur + (e.key === 'ArrowLeft' ? -1 : 1)); } };
+  see(cur);
+}
+function drawTrends() {
+  const t = T, s = t.series, last = s.at(-1), e = t.ftp.estimate, mean = (k, n) => { const v = t.days.slice(-n).map(d => d[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  $('formtext').textContent = !last ? 'Import some rides and this fills in.' : `Fitness ${Math.round(last.fitness)}, fatigue ${Math.round(last.fatigue)}, form ${t.form > 0 ? '+' : ''}${t.form}. ${t.form < -25 ? 'You are carrying a lot of fatigue.' : t.form < -5 ? 'You are training hard enough to improve.' : t.form <= 10 ? 'You are balanced.' : 'You are fresh.'}${t.history < 42 ? ' These need about six weeks of rides to settle.' : ''}`;
+  chart('c-fit', s.map(x => x.date), [{ name: 'Fitness', color: 'var(--c1)', data: s.map(x => x.fitness) }, { name: 'Fatigue', color: 'var(--c2)', data: s.map(x => x.fatigue) }], '');
+  const dates = t.days.map(d => d.date), a = mean('sleep', 7), b = mean('sleep', 60), c = mean('hrv', 7), d = mean('hrv', 60);
+  $('sleeptext').textContent = a == null ? 'From your check-ins, or from Garmin.' : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.`;
+  $('hrvtext').textContent = c == null ? 'Comes from Garmin.' : `${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
+  chart('c-sleep', dates, [{ name: 'Sleep', color: 'var(--c1)', data: t.days.map(d => d.sleep) }], ' h'); chart('c-hrv', dates, [{ name: 'HRV', color: 'var(--c1)', data: t.days.map(d => d.hrv) }], ' ms', false);
+  const up = e && (!t.ftp.now || Math.abs(e.watts - t.ftp.now) >= Math.max(4, t.ftp.now * .02));
+  $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}. ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
+}
+let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (T && !$('v-trends').hidden) drawTrends(); }, 150); });
+const trends = () => run(async () => { T = await api('trends', { method: 'GET' }); drawTrends(); });
+// ---- Settings
+const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? many(m, 'minute') + ' ago' : m < 1440 ? many(Math.round(m / 60), 'hour') + ' ago' : many(Math.round(m / 1440), 'day') + ' ago'; };
+function drawSettings(s) {
+  $('feeds').innerHTML = s.feeds.map(f => `<li><span><b>${esc(f.name)}</b><br><span class="small">${f.link ? `${esc(f.host)}, updated ${ago(f.fetched)}` : 'From a file, so it won’t update by itself'}${f.error ? `<br><span class="clash">${esc(f.error)}</span>` : ''}</span></span><button class="bare" data-feed="${f.id}">Remove</button></li>`).join('') + (s.feeds.some(f => f.link) ? '<li><button id="f-all">Update now</button></li>' : '');
+  const g = s.garmin;
+  $('g-state').innerHTML = !g.key ? 'Not connected.' : g.error ? `<span class="clash">${esc(g.error)}</span>` : g.ok ? `Synced ${ago(g.ok)}. Found ${many(g.nights, 'night')} of sleep, ${many(g.hrv, 'HRV reading')} and ${many(g.rides, 'new activity').replace('activitys', 'activities')}.` : 'Key saved, not synced yet.';
+  $('g-ai').checked = g.sharing; $('g-sync').hidden = !g.key; $('g-off').hidden = !g.key && !g.stored; $('g-key').placeholder = g.key ? 'Saved' : '';
+  if (V) { V.ai = s.ai.ready; V.sharing = g.key || g.stored ? g.sharing : null; $('ainote').textContent = ''; log(); }
+  const ai = s.ai.options.find(o => o.id === s.ai.provider), focus = document.activeElement?.id;
+  $('a-list').innerHTML = s.ai.options.map(o => `<label><input type="radio" name="ai" id="ai-${o.id}" value="${o.id}"${o === ai ? ' checked' : ''}><span><b>${esc(o.name)}</b><em>${esc(o.price)}</em></span></label>`).join('');
+  if (focus?.startsWith('ai-')) $(focus)?.focus();
+  $('a-state').innerHTML = `${esc(ai.about)} ${esc(ai.data)} ${ai.key ? '' : s.ai.ready ? 'Using the Claude sign-in found on this computer.' : `<a href="${ai.keys}" target="_blank" rel="noreferrer">Get your ${esc(ai.who)} key</a>`}`;
+  $('a-label').textContent = ai.who + ' API key'; $('a-off').hidden = !ai.key; $('a-key').placeholder = ai.key ? 'Saved' : '';
+  $('g-who').textContent = ai.who; $('g-ai').disabled = !ai.garmin; $('g-no').hidden = ai.garmin;
+  $('g-no').textContent = ai.garmin ? '' : `Not available with ${ai.name}, because what you send may be used for training and Garmin’s terms don’t allow that. Groq, OpenAI and Claude can use it.`;
+  const p = s.profile; $('m-ftp').value = p.ftp ?? ''; $('m-hr').value = p.maxHr ?? ''; $('m-early').value = hm(p.earliest); $('m-late').value = hm(p.latest); $('m-prefer').value = p.prefer; $('m-power').checked = p.power; $('m-trainer').checked = p.trainer;
+  $('t-now').textContent = p.place ? 'Using ' + p.place : 'Using London for daylight, with no weather, until you pick one';
+}
+const settings = (path, o) => run(async () => { const s = await api(path, o); drawSettings(s); return s; });
+
+function route() {
+  const v = !V.setup ? 'setup' : ['rides', 'trends', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'plan';
+  for (const n of ['setup', 'plan', 'rides', 'trends', 'settings']) $('v-' + n).hidden = n !== v;
+  $('tabs').hidden = !V.setup;
+  for (const a of $('tabs').children) a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  return v;
+}
+addEventListener('hashchange', async () => {
+  const v = route(); scrollTo(0, 0);
+  if (v === 'rides') run(async () => drawRides(await api('rides', { method: 'GET' })));
+  if (v === 'trends') trends();
+  if (v === 'settings') settings('settings', { method: 'GET' });
+  if (v === 'plan') load(week);
+});
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const D = b.dataset, id = b.id;
+  if (D.pick) { open = sel === D.pick ? !open : true; sel = D.pick; V.changed = undefined; render(); }
+  else if (id === 'prev' || id === 'next') load(plus(week, id === 'prev' ? -7 : 7));
+  else if (id === 'now') load();
+  else if (id === 'undo') run(async () => take(await api('undo', { body: { week } })));
+  else if (id === 'toai') $('chat').scrollIntoView();
+  else if (D.act) {
+    const d = picked();
+    if (D.act === 'less') pin(d, { minutes: Math.max(20, d.min - 15) });
+    if (D.act === 'more') pin(d, { minutes: d.min + 15 });
+    if (D.act === 'skip') change({ op: 'set_session', date: d.date, kind: 'rest' });
+    if (D.act === 'keep') pin(d);
+    if (D.act === 'nostr') change({ op: 'skip_strength', date: d.date });
+    if (D.act === 'str') change({ op: 'allow_strength', date: d.date });
+    if (D.act === 'free') change({ op: 'free_day', date: d.date });
+  }
+  else if (D.drop) change({ op: 'remove_event', id: D.drop });
+  else if ('restore' in D) change({ op: 'restore_events', date: sel });
+  else if (D.up) change({ op: 'raise_goal', id: D.up });
+  else if (D.del) change({ op: 'remove_goal', id: D.del });
+  else if (id === 'addgoal') {
+    const t = $('newgoal').value, target = { hours: 6, ftp: (V.profile.ftp ?? 200) + 15, long: 3, rest: 1, strength: 2 }[t], had = V.goals.find(g => g.type === t && target != null);
+    const go = () => { const g = V.goals.findLast(g => g.type === t), f = g && ($('n-' + g.id) ?? $('t-' + g.id)); f?.focus(); f?.select?.(); };
+    if (had) go(); else change({ op: 'add_goal', type: t, target, name: t === 'own' ? 'My goal' : 'My event' }).then(go);
+  }
+  else if ('chip' in D) send(b.textContent);
+  else if (D.use || D.no) run(async () => take(await api('chat/' + (D.use || D.no), { body: { week, use: !!D.use } })));
+  else if (id === 'stop') busy?.abort();
+  else if (id === 'clear') run(async () => take(await api('chat?week=' + week, { method: 'DELETE' })));
+  else if (D.ride) run(async () => drawRides(await api('rides/' + D.ride, { method: 'DELETE' })));
+  else if (D.feed) settings('feeds/' + D.feed, { method: 'DELETE' });
+  else if (id === 'f-all') settings('feeds/refresh');
+  else if (id === 'g-off') settings('garmin', { method: 'DELETE' }).then(s => s && toast('Garmin is disconnected. Its data and the chat are deleted.'));
+  else if (D.ftp) change({ op: 'profile', ftp: +D.ftp, power: true }).then(trends);
+  else if (D.review) { const [n, d] = [D.review.slice(0, -11), D.review.slice(-10)]; location.hash = 'plan'; setTimeout(() => { $('chat').scrollIntoView(); send(`Look back at my ride “${n}” on ${show(d, { day: 'numeric', month: 'long' })}. How did it go, and should anything change?`); }, 300); }
+  else if (id === 'a-off') settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: '' } });
+  else if (id === 'g-sync') sync(b);
+  else if (D.place) { const p = places[+D.place]; change({ op: 'profile', lat: p.lat, lon: p.lon, place: p.name }).then(() => { $('t-list').innerHTML = ''; settings('settings', { method: 'GET' }); }); }
+  else if (id === 'wipe') $('wipebox').hidden = false;
+  else if (id === 'wipeno') $('wipebox').hidden = true;
+  else if (id === 'wipeyes') run(async () => { await api('wipe', { body: { sure: true } }); location.hash = ''; location.reload(); });
+});
+let places = [];
+async function sync(b) {
+  b.disabled = true; $('g-state').textContent = 'Syncing with Garmin…';
+  await run(() => api('garmin/sync')); b.disabled = false; settings('settings', { method: 'GET' });
+}
+document.addEventListener('change', async e => {
+  const t = e.target, D = t.dataset;
+  if (t.id === 'sleep') change({ op: 'checkin', sleep: +t.value });
+  else if (t.name === 'hrv' || t.name === 'legs') change({ op: 'checkin', [t.name]: t.value });
+  else if (D.goal) change({ op: 'update_goal', id: D.goal, [D.f]: D.f === 'flat' ? !!t.value : t.value }).then(() => { const g = V.goals.find(g => g.id === D.goal); if (g && D.f !== 'flat') t.value = g[D.f]; });
+  else if (D.act === 'kind') change({ op: 'set_session', date: sel, kind: t.value });
+  else if (D.act === 'start') pin(picked(), { start: t.value });
+  else if (D.act === 'move' && t.value) swap(sel, t.value);
+  else if (D.drain) change({ op: 'mark_event', id: D.drain, draining: t.checked });
+  else if (D.felt && t.value) run(async () => drawRides(await api('rides/' + D.felt, { body: { effort: t.value } })));
+  else if (t.id === 'g-ai') settings('garmin/ai', { body: { on: t.checked } });
+  else if (t.name === 'ai') { $('a-key').value = ''; settings('ai', { body: { provider: t.value } }); }
+  else if (t.name === 'aim') $('s-event').hidden = t.value !== 'event';
+  else if (t.id === 'fit') {
+    const files = [...t.files]; let ok = 0; const bad = []; t.value = '';
+    for (const f of files) { toast(`Importing ${f.name}`); try { drawRides(await api('rides/file', { raw: f })); ok++; } catch (x) { bad.push(`${f.name}: ${x.message}`); } }
+    toast(bad.length ? `${many(ok, 'ride')} imported. ${bad[0]}` : many(ok, 'ride') + ' imported.');
+  }
+  else if (t.id === 'f-file' && t.files[0]) { const f = t.files[0]; t.value = ''; if (await settings('feeds', { body: { name: $('f-name').value || f.name.replace(/\.ics$/i, ''), ics: await f.text() } })) { $('feed').reset(); toast('Calendar added.'); } }
+});
+$('sleep').addEventListener('input', e => { $('sleepv').textContent = e.target.value + ' h'; });
+$('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(e.target.value); } });
+const swap = (a, b) => { if (a !== b) run(async () => { const v = await api('swap', { body: { week, a, b } }); sel = b; take(v); }); };
+
+document.addEventListener('submit', async e => {
+  e.preventDefault(); const f = e.target.id, val = id => $(id).value.trim(), nul = id => val(id) === '' ? null : +val(id);
+  if (f === 'ask') send($('say').value);
+  if (f === 'addev') { if (mins(val('evb')) <= mins(val('eva'))) return toast('The end time needs to be after the start time.'); change({ op: 'add_event', date: sel, title: val('evt'), start: val('eva'), end: val('evb'), draining: $('evh').checked }); }
+  if (f === 'setup') {
+    const aim = document.querySelector('[name=aim]:checked').value, ftp = nul('s-ftp'), hours = +val('s-hours');
+    if (aim === 'event' && !val('s-edate')) return toast('Add the date of your event.');
+    await change({ op: 'profile', ftp, power: $('s-power').checked, trainer: $('s-trainer').checked },
+      ...(aim === 'ftp' && ftp ? [{ op: 'add_goal', type: 'ftp', target: Math.round(ftp * 1.06) }] : aim === 'event' ? [{ op: 'add_goal', type: 'event', name: val('s-ename') || 'My event', date: val('s-edate') }] : aim === 'long' ? [{ op: 'add_goal', type: 'long', target: Math.max(1.5, Math.round(hours * .45 * 2) / 2) }] : []),
+      { op: 'add_goal', type: 'hours', target: hours }, { op: 'add_goal', type: 'rest', target: +val('s-rest') }, { op: 'finish_setup' });
+    V.changed = undefined; render(); scrollTo(0, 0);
+    toast('Your week is ready. Add your calendar and Garmin in Settings to make it yours.');
+  }
+  if (f === 'ride') run(async () => { drawRides(await api('rides', { body: { name: val('r-name'), date: val('r-date'), time: val('r-time'), min: val('r-min'), km: val('r-km'), hr: val('r-hr'), effort: val('r-effort') } })); for (const k of ['name', 'min', 'km', 'hr']) $('r-' + k).value = ''; toast('Ride added.'); });
+  if (f === 'feed') { if (!val('f-url')) return toast('Paste an ICS link, or use a file.'); if (await settings('feeds', { body: { name: val('f-name'), url: val('f-url') } })) { $('feed').reset(); toast('Calendar added.'); } }
+  if (f === 'garmin') { if (!val('g-key')) return toast('Paste your Garmin key first.'); if (await settings('keys', { body: { garmin: val('g-key') } })) { $('g-key').value = ''; sync($('g-sync')); } }
+  if (f === 'aikey') { if (!val('a-key')) return toast('Paste your key first.'); if (await settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: val('a-key') } })) { $('a-key').value = ''; toast('Key saved. Try a message on the Plan page.'); } }
+  if (f === 'me') { if (mins(val('m-late')) - mins(val('m-early')) < 60) return toast('Leave at least an hour between the earliest start and latest finish.'); await change({ op: 'profile', ftp: nul('m-ftp'), maxHr: nul('m-hr'), earliest: val('m-early'), latest: val('m-late'), prefer: val('m-prefer'), power: $('m-power').checked, trainer: $('m-trainer').checked }); await settings('settings', { method: 'GET' }); toast('Saved.'); }
+  if (f === 'town') run(async () => { places = await api('places?q=' + encodeURIComponent(val('t-q')), { method: 'GET' }); $('t-list').innerHTML = places.map((p, i) => `<button type="button" data-place="${i}">${esc(p.name)}</button>`).join('') || 'No match. Try a bigger town nearby.'; });
+});
+
+let from = null;
+const over = d => document.querySelectorAll('.day').forEach(x => x.classList.toggle('over', x === d));
+$('week').addEventListener('dragstart', e => { const p = e.target.closest?.('.pick'); if (p) { from = p.dataset.pick; e.dataTransfer.setData('text/plain', from); e.dataTransfer.effectAllowed = 'move'; } });
+$('week').addEventListener('dragover', e => { const d = e.target.closest('.day'), x = d && V.days.find(v => v.date === d.dataset.day); if (from && x && !x.past && !x.fixed) { e.preventDefault(); over(d); } else over(null); });
+$('week').addEventListener('drop', e => { const d = e.target.closest('.day'); e.preventDefault(); if (from && d) swap(from, d.dataset.day); from = null; });
+$('week').addEventListener('dragend', () => { from = null; over(null); });
+
+// Pick up a new day, a fresh calendar or a finished sync when the window comes back.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && V?.setup && !busy && route() === 'plan' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) load(V.thisWeek ? undefined : week); });
+await load();
+if (V && route() !== 'plan') dispatchEvent(new HashChangeEvent('hashchange'));

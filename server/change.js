@@ -1,0 +1,140 @@
+// Every change to the plan goes through here, whether it came from the page or was suggested by the AI.
+// Anything malformed is skipped, so it can never reach the plan.
+import { randomUUID } from 'node:crypto';
+import { DAYS, GOAL_LIMITS, KINDS, clamp, dur, goalText, hm, parseDate, toMin } from '../shared/engine.js';
+
+const HRV = ['low', 'unbalanced', 'balanced'], LEGS = ['heavy', 'ok', 'fresh'];
+const newId = p => p + randomUUID().slice(0, 8);
+const has = v => v !== undefined && v !== null && v !== '';
+const number = v => has(v) && typeof v !== 'boolean' && Number.isFinite(Number(v)) ? Number(v) : null;
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+export function dayName(date, today) {
+  const d = parseDate(date);
+  return date === today ? 'Today' : `${DAYS[(d.getDay() + 6) % 7]} ${d.getDate()} ${d.toLocaleDateString('en-GB', { month: 'long' })}`;
+}
+
+function goalFrom(c, old) {
+  const type = old?.type ?? c.type, g = { id: old?.id ?? newId('g'), type };
+  if (Object.hasOwn(GOAL_LIMITS, type)) {
+    const t = number(c.target) ?? old?.target;
+    if (t == null) return null;
+    g.target = clamp(t, ...GOAL_LIMITS[type]);
+  } else if (type === 'event') {
+    g.name = String(has(c.name) ? c.name : old?.name ?? 'My event').trim().slice(0, 80) || 'My event';
+    g.date = parseDate(c.date) ? c.date : old?.date ?? '';
+    g.flat = typeof c.flat === 'boolean' ? c.flat : old?.flat ?? false;
+  } else if (type === 'own') {
+    g.name = String(has(c.name) ? c.name : old?.name ?? '').trim().slice(0, 160);
+    if (!g.name) return null;
+  } else return null;
+  return g;
+}
+
+const ops = {
+  add_goal(s, c) {
+    const g = goalFrom(c);
+    if (!g) return;
+    const old = Object.hasOwn(GOAL_LIMITS, g.type) && s.goals.find(x => x.type === g.type);
+    if (old) old.target = g.target; else if (s.goals.length < 20) c.first === true ? s.goals.unshift(g) : s.goals.push(g); else return;
+    return (old ? 'Goal changed: ' : 'New goal: ') + goalText(g);
+  },
+  update_goal(s, c) {
+    const i = s.goals.findIndex(x => x.id === c.id), g = i >= 0 && goalFrom(c, s.goals[i]);
+    if (!g) return;
+    s.goals.splice(i, 1);
+    c.first === true ? s.goals.unshift(g) : s.goals.splice(i, 0, g);
+    return 'Goal changed: ' + goalText(g) + (c.first === true && i > 0 ? ', now first' : '');
+  },
+  raise_goal(s, c) {
+    const i = s.goals.findIndex(x => x.id === c.id);
+    if (i < 1) return;
+    s.goals.splice(i - 1, 0, s.goals.splice(i, 1)[0]);
+    return 'Goals reordered';
+  },
+  remove_goal(s, c) {
+    const g = s.goals.find(x => x.id === c.id);
+    if (!g) return;
+    s.goals = s.goals.filter(x => x !== g);
+    return 'Goal removed: ' + goalText(g);
+  },
+  add_event(s, c, x) {
+    const a = toMin(c.start), b = toMin(c.end);
+    if (!x.open(c.date) || a == null || b == null || b <= a || s.events.length > 500) return;
+    const e = { id: newId('e'), title: String(c.title || 'Busy').trim().slice(0, 80) || 'Busy', date: c.date, start: a, end: b, draining: c.draining === true };
+    s.events.push(e);
+    return `Added to ${dayName(e.date, x.today)}: ${e.title}, ${hm(a)} to ${hm(b)}`;
+  },
+  // Events the rider typed in are deleted. Events from a linked calendar are only ignored here, never changed there.
+  remove_event(s, c, x) {
+    const own = s.events.find(e => e.id === c.id);
+    if (own) { s.events = s.events.filter(e => e !== own); return `Removed from ${dayName(own.date, x.today)}: ${own.title}`; }
+    const e = x.calendar.find(e => e.id === c.id);
+    if (!e) return;
+    s.marks[e.id] = { ...s.marks[e.id], ignore: true, date: e.date };
+    return `Ignoring on ${dayName(e.date, x.today)}: ${e.title}`;
+  },
+  restore_events(s, c) {
+    const ids = Object.keys(s.marks).filter(k => s.marks[k].date === c.date && s.marks[k].ignore);
+    ids.forEach(k => { delete s.marks[k].ignore; if (!s.marks[k].draining) delete s.marks[k]; });
+    return ids.length ? 'Ignored events are back' : undefined;
+  },
+  mark_event(s, c, x) {
+    if (typeof c.draining !== 'boolean') return;
+    const own = s.events.find(e => e.id === c.id), e = own ?? x.calendar.find(e => e.id === c.id);
+    if (!e) return;
+    if (own) own.draining = c.draining;
+    else if (c.draining) s.marks[e.id] = { ...s.marks[e.id], draining: true, date: e.date };
+    else delete s.marks[e.id];
+    return `${e.title} ${c.draining ? 'marked as draining' : 'is no longer marked as draining'}`;
+  },
+  set_session(s, c, x) {
+    if (!x.open(c.date) || !Object.hasOwn(KINDS, c.kind) || KINDS[c.kind].fixed) return;
+    const min = c.kind === 'rest' ? 0 : clamp(Math.round((number(c.minutes) || KINDS[c.kind].min) / 5) * 5, 20, 420), st = toMin(c.start);
+    s.locks[c.date] = { kind: c.kind, min, ...(st != null && min ? { start: Math.round(st / 15) * 15 } : {}) };
+    return `${dayName(c.date, x.today)} fixed: ${KINDS[c.kind].name}${min ? ', ' + dur(min) : ''}${st != null && min ? ' at ' + hm(s.locks[c.date].start) : ''}`;
+  },
+  free_day(s, c, x) {
+    if (!x.open(c.date) || !s.locks[c.date]) return;
+    delete s.locks[c.date];
+    return `${dayName(c.date, x.today)} is open to planning again`;
+  },
+  skip_strength(s, c, x) { if (!x.open(c.date)) return; s.skips[c.date] = true; return `No strength on ${dayName(c.date, x.today)}`; },
+  allow_strength(s, c) { if (!s.skips[c.date]) return; delete s.skips[c.date]; return 'Strength can be planned there again'; },
+  checkin(s, c, x) {
+    const k = { ...s.checks[x.today] }, sleep = number(c.sleep);
+    let hit = false;
+    if (sleep != null) { k.sleep = clamp(sleep, 0, 14); hit = true; }
+    if (HRV.includes(c.hrv)) { k.hrv = c.hrv; hit = true; }
+    if (LEGS.includes(c.legs)) { k.legs = c.legs; hit = true; }
+    if (!hit) return;
+    s.checks[x.today] = k;
+    return 'This morning’s check-in updated';
+  },
+  clear_checkin(s, c, x) { if (s.checks[x.today]) { delete s.checks[x.today]; return 'Check-in cleared'; } },
+  profile(s, c) {
+    const p = s.profile, was = JSON.stringify(p);
+    if (c.ftp === null) p.ftp = null; else if (number(c.ftp)) p.ftp = clamp(Math.round(number(c.ftp)), 80, 500);
+    if (c.maxHr === null) p.maxHr = null; else if (number(c.maxHr)) p.maxHr = clamp(Math.round(number(c.maxHr)), 120, 230);
+    for (const f of ['power', 'trainer']) if (typeof c[f] === 'boolean') p[f] = c[f];
+    if (['any', 'morning', 'evening'].includes(c.prefer)) p.prefer = c.prefer;
+    const a = toMin(c.earliest) ?? p.earliest, b = toMin(c.latest) ?? p.latest;
+    if (b - a >= 60) { p.earliest = a; p.latest = b; }
+    if (number(c.lat) != null && number(c.lon) != null && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180) { p.lat = number(c.lat); p.lon = number(c.lon); p.place = String(c.place ?? '').slice(0, 120); }
+    return JSON.stringify(p) === was ? undefined : 'Your details updated';
+  },
+  finish_setup(s) { s.setup = true; return 'Setup finished'; },
+};
+export const AI_OPS = ['add_goal', 'update_goal', 'remove_goal', 'add_event', 'remove_event', 'mark_event', 'set_session', 'free_day', 'skip_strength', 'checkin', 'profile'];
+
+// ctx: { today, calendar: [linked calendar events with id, title, date] }
+export function applyChanges(state, changes, ctx, allowed = Object.keys(ops)) {
+  const s = structuredClone(state), notes = [];
+  const x = { ...ctx, open: d => !!parseDate(d) && d >= ctx.today };
+  for (const c of Array.isArray(changes) ? changes.slice(0, 30) : []) {
+    if (!c || typeof c !== 'object' || !allowed.includes(c.op)) continue;
+    const note = ops[c.op](s, c, x);
+    if (note) notes.push(cap(note));
+  }
+  return { state: s, notes, count: notes.length };
+}

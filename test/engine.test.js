@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as E from '../shared/engine.js';
+import { sunTimes } from '../shared/sun.js';
+
+export function week(over = {}) {
+  const dates = Array.from({ length: 7 }, (_, i) => E.addDays('2027-01-18', i));
+  const ev = { 1: [[540, 720], [780, 900]], 2: [[600, 660], [840, 1020]], 3: [[540, 780], [840, 1020, true]], 4: [[660, 780], [1140, 1320]], 5: [[840, 1080]], 6: [[780, 960]] };
+  return {
+    monday: dates[0], dates, today: 1, now: 450, check: { sleep: 7.5, hrv: 'balanced', legs: 'ok' }, load: 'usual',
+    profile: { ftp: 250, power: true, trainer: true, earliest: 390, latest: 1290, prefer: 'any' },
+    goals: [{ id: 'a', type: 'ftp', target: 270 }, { id: 'b', type: 'hours', target: 7 }, { id: 'c', type: 'rest', target: 1 }], locks: {},
+    days: dates.map((_, i) => ({ events: (ev[i] ?? []).map(([start, end, draining], n) => ({ id: `${i}${n}`, title: 'Busy', start, end, draining: !!draining })), done: i ? [] : [{ min: 60, bike: true, hard: false }], rain: i === 3, ice: false, dawn: 485, dusk: 985 })),
+    ...over,
+  };
+}
+const kinds = P => P.days.map(d => d.kind);
+const fits = (w, P) => { for (const d of P.days) if (d.start != null && d.kind !== 'event') { assert.ok(d.start >= w.profile.earliest && d.start + d.min <= w.profile.latest); for (const e of w.days[d.i].events) assert.ok(d.start + d.min <= e.start - 30 || d.start >= e.end + 30, `${d.date} overlaps`); } };
+
+test('a normal week meets the goals and fits the calendar', () => {
+  const w = week(), P = E.plan(w); fits(w, P);
+  assert.equal(P.days.length, 7);
+  assert.equal(P.days.filter(d => E.KINDS[d.kind]?.hard).length, 2);
+  assert.ok(P.days.some(d => d.kind === 'long'));
+  const h = P.days.reduce((a, d) => a + d.min, 0) / 60; assert.ok(h > 6 && h < 8, h);
+});
+test('a bad night means nothing hard today', () => {
+  const w = week({ check: { sleep: 4.5, hrv: 'low', legs: 'heavy' } }), P = E.plan(w); fits(w, P);
+  assert.ok(E.readiness(w) < 45); assert.ok(!E.KINDS[P.days[1].kind].hard && P.days[1].kind !== 'long');
+});
+test('recovery uses only what is known', () => {
+  assert.equal(E.readiness(week({ check: null })), null);
+  assert.equal(E.readiness(week({ check: { sleep: null, hrv: null, legs: 'fresh' } })), 100);
+});
+test('missed rides are not crammed into the weekend', () => {
+  const w = week({ today: 5, now: 420 }); const P = E.plan(w); fits(w, P);
+  assert.ok(P.days.slice(5).reduce((a, d) => a + d.min, 0) <= 240); // 6 of 7 hours are missing
+});
+test('a ride already done today replaces the plan for today', () => {
+  const w = week(); w.days[1].done = [{ min: 90, bike: true, hard: true }];
+  const P = E.plan(w); assert.ok(P.days[1].past); assert.equal(P.days[1].min, 90);
+  assert.ok(P.days.filter(d => E.KINDS[d.kind]?.hard).length <= 1);
+});
+test('future and past weeks work', () => {
+  assert.equal(E.plan(week({ today: -1 })).days.filter(d => d.past).length, 0);
+  assert.equal(E.plan(week({ today: 7 })).days.filter(d => d.past).length, 7);
+});
+test('a fixed session stays put, and says so when it no longer fits', () => {
+  const w = week({ locks: { '2027-01-21': { kind: 'long', min: 300 } } }), P = E.plan(w);
+  assert.equal(P.days[3].min, 300); assert.ok(P.days[3].clash);
+  assert.match(E.reasons(w, P, 3)[0][1], /no free 5 h gap/);
+});
+test('an event this week is on the right day with an easy day before', () => {
+  const w = week({ goals: [{ id: 'e', type: 'event', name: 'Race', date: '2027-01-23' }, { id: 'h', type: 'hours', target: 8 }] }), P = E.plan(w);
+  assert.equal(P.days[5].kind, 'event'); assert.ok(P.days[4].min <= 60 && !E.KINDS[P.days[4].kind].hard);
+});
+test('hard days are kept apart', () => {
+  const P = E.plan(week({ goals: [{ id: 'h', type: 'hours', target: 10 }] })); const k = kinds(P);
+  for (let i = 1; i < 7; i++) assert.ok(!(E.KINDS[k[i]]?.hard && E.KINDS[k[i - 1]]?.hard));
+});
+test('session shapes add up to their length', () => {
+  for (const k of Object.keys(E.KINDS)) for (const m of [20, 30, 45, 60, 65, 90, 150, 300]) { const s = E.segments(k, k === 'rest' ? 0 : m); if (k !== 'rest') assert.equal(s.reduce((a, x) => a + x[0], 0), m); assert.ok(s.every(x => x[0] > 0)); }
+});
+test('dates survive clock changes and bad input', () => {
+  assert.equal(E.addDays('2026-03-28', 2), '2026-03-30'); assert.equal(E.daysBetween('2026-10-24', '2026-10-27'), 3);
+  assert.equal(E.mondayOf('2027-01-24'), '2027-01-18'); assert.equal(E.parseDate('2027-02-30'), null);
+});
+test('sunrise and sunset are close to published London times', () => { // 21 Dec: 08:04, 15:53 GMT
+  const s = sunTimes(new Date(2026, 11, 21), 51.5, -.12); assert.ok(Math.abs(s.dawn - 484) < 5 && Math.abs(s.dusk - 953) < 5, JSON.stringify(s));
+  const j = sunTimes(new Date(2026, 5, 21), 51.5, -.12); assert.ok(Math.abs(j.dawn - 283) < 5 && Math.abs(j.dusk - 1281) < 5, JSON.stringify(j)); // 04:43, 21:21 BST
+});
+test('planning is quick', () => { const t = performance.now(); E.plan(week({ today: -1 })); assert.ok(performance.now() - t < 1500); });
+
+test('the season counts back from the event', () => {
+  const g = [{ id: 'e', type: 'event', name: 'Fondo', date: '2027-05-16' }, { id: 'h', type: 'hours', target: 8 }], s = E.season(g, '2027-01-19');
+  assert.equal(s.weeks.length, 17); assert.deepEqual([...new Set(s.weeks.map(w => w.phase))], ['base', 'build', 'peak', 'taper']);
+  assert.ok(s.weeks.every(w => w.hours <= 8)); assert.ok(s.weeks.filter(w => w.easy).length >= 3); assert.equal(s.weeks.at(-1).left, 0);
+  assert.equal(E.season([], '2027-01-19'), null); assert.equal(E.season([{ ...g[0], date: '2026-01-01' }], '2027-01-19'), null);
+  for (const [monday, hard] of [['2027-01-18', 2], ['2027-05-03', 1]]) {
+    const dates = Array.from({ length: 7 }, (_, i) => E.addDays(monday, i)), w = week({ goals: g, monday, dates, today: -1 }), P = E.plan(w); fits(w, P);
+    assert.ok(P.days.filter(d => E.KINDS[d.kind]?.hard).length <= hard, monday);
+  }
+});
+test('strength fits around the riding', () => {
+  const w = week({ goals: [{ id: 'h', type: 'hours', target: 6 }, { id: 's', type: 'strength', target: 2 }] }), P = E.plan(w), on = P.days.filter(d => d.strength);
+  assert.ok(on.length >= 1 && on.length <= 2);
+  for (const d of on) {
+    const next = P.days[d.i + 1]; assert.ok(!next || !E.KINDS[next.kind].hard && next.kind !== 'long');
+    const a = d.strength.start, b = a + d.strength.min; for (const e of w.days[d.i].events) assert.ok(b <= e.start || a >= e.end); if (d.start != null) assert.ok(b <= d.start || a >= d.start + d.min);
+  }
+  const P2 = E.plan({ ...w, skips: Object.fromEntries(on.map(d => [d.date, true])) }); assert.ok(on.every(d => !P2.days[d.i].strength));
+  assert.deepEqual(kinds(P), kinds(E.plan({ ...w, goals: w.goals.slice(0, 1) }))); // the riding doesn't move for it
+});
+test('the call for today matches the plan', () => {
+  const low = week({ check: { sleep: 4, hrv: 'low', legs: 'heavy' } }); assert.notEqual(E.verdict(low, E.plan(low)).call, 'push'); assert.match(E.verdict(low, E.plan(low)).text, /recovery is low/);
+  const w = week({ today: 7 }); assert.equal(E.verdict(w, E.plan(w)), null);
+});

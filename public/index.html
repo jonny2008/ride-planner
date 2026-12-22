@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Ride Planner</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f8a8c6">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="band" aria-label="Main">
+  <b>Ride Planner</b>
+  <div class="row" id="tabs"><a href="#plan">Plan</a><a href="#rides">Rides</a><a href="#trends">Trends</a><a href="#settings">Settings</a></div>
+</nav>
+<div id="toast" role="status"></div>
+
+<main id="v-setup" class="band narrow" hidden>
+  <h1>Set up your plan</h1>
+  <p class="lead">Two minutes, and you can change all of it later.</p>
+  <form id="setup" class="stack">
+    <fieldset><legend>What are you riding for?</legend>
+      <div class="cards">
+        <label><input type="radio" name="aim" value="ftp" checked><span><b>Get stronger</b>Raise my FTP</span></label>
+        <label><input type="radio" name="aim" value="event"><span><b>An event</b>A race, sportive or tour</span></label>
+        <label><input type="radio" name="aim" value="long"><span><b>Go further</b>Build up to longer rides</span></label>
+        <label><input type="radio" name="aim" value="hours"><span><b>Ride regularly</b>Keep a steady habit</span></label>
+      </div></fieldset>
+    <div class="row top" id="s-event" hidden><label>Event name<input id="s-ename" maxlength="80"></label><label>Date<input id="s-edate" type="date"></label></div>
+    <div class="row top"><label>Hours you can ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label></div>
+    <div><label class="tick"><input id="s-power" type="checkbox">I have a power meter or smart trainer that shows watts</label><label class="tick"><input id="s-trainer" type="checkbox">I can ride indoors</label></div>
+    <label id="s-ftpbox">FTP in watts<input id="s-ftp" type="number" min="80" max="500" inputmode="numeric"><small>Leave it empty if you don’t know. Sessions will use effort out of 10.</small></label>
+    <button class="go">Make my week</button>
+  </form>
+</main>
+
+<main id="v-plan" hidden>
+  <header id="hero" class="band"><div class="hero"><div>
+    <p id="when"></p><h1 id="title"></h1><p id="sub" class="lead"></p>
+    <div id="prof" role="img"></div><dl id="why"></dl></div>
+    <section class="check" id="check" aria-label="This morning’s check-in">
+      <div class="row gap"><h3>This morning</h3><span id="ready"></span></div>
+      <p id="call" class="call" hidden></p>
+      <p id="readytext" class="small"></p>
+      <div><label class="lab" for="sleep">Sleep: <span id="sleepv"></span></label><input id="sleep" type="range" min="3" max="11" step=".1"></div>
+      <div id="segs"></div>
+      <p id="loadtext" class="small"></p>
+    </section></div>
+  </header>
+  <div class="band main">
+    <section aria-label="Week">
+      <div class="row gap"><h2 id="weekname"></h2><div class="row"><button id="prev" aria-label="Week before">←</button><button id="now">This week</button><button id="next" aria-label="Week after">→</button><button id="undo">Undo</button><button id="toai">Ask the AI</button></div></div>
+      <p id="sum"></p>
+      <div id="changed" role="status"></div>
+      <div class="axis small" aria-hidden="true"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>
+      <div id="week"></div>
+      <div class="row"><a class="btn" id="ics" href="/api/calendar">Download week for your calendar</a></div>
+      <p class="small">Pick a day to change it, or drag a session onto another day. Grey is your calendar, red is a hard session.</p>
+    </section>
+    <section id="chat" aria-label="Plan with the AI">
+      <h2>Plan with the AI</h2>
+      <div id="log" aria-live="polite"></div>
+      <div id="chips"></div>
+      <form id="ask"><label for="say" class="lab">Your message</label><textarea id="say" maxlength="2000" placeholder="I have an exam on Friday, keep Thursday easy"></textarea>
+        <div class="row"><button class="go" id="send">Send</button><button type="button" id="stop" hidden>Stop</button><button type="button" class="bare" id="clear">Clear chat</button></div></form>
+      <p id="ainote" class="small"></p>
+    </section>
+  </div>
+  <section id="goalband" class="band"><h2>Your goals</h2><p>The goal at the top decides what your hard sessions are.</p>
+    <ul id="goals"></ul>
+    <div class="row"><label for="newgoal"><b>Add a goal</b></label><select id="newgoal"><option value="hours">Weekly hours</option><option value="ftp">Raise FTP</option><option value="event">Event or race</option><option value="long">Long ride length</option><option value="rest">Rest days</option><option value="strength">Strength sessions</option><option value="own">Write my own</option></select><button id="addgoal" class="go">Add</button></div>
+  </section>
+  <section id="seasonband" class="band" hidden><h2 id="seasonname"></h2><p id="seasontext"></p><ol id="season"></ol></section>
+</main>
+
+<main id="v-trends" class="band" hidden>
+  <h1>Trends</h1>
+  <div id="ftpbox"></div>
+  <section><h2>Fitness and fatigue</h2><p id="formtext"></p><div class="key"><span><i style="background:var(--c1)"></i>Fitness, 42-day average load</span><span><i style="background:var(--c2)"></i>Fatigue, 7-day average load</span></div><figure id="c-fit"></figure></section>
+  <div class="two"><section><h2>Sleep</h2><p id="sleeptext"></p><figure id="c-sleep"></figure></section><section><h2>HRV</h2><p id="hrvtext"></p><figure id="c-hrv"></figure></section></div>
+</main>
+
+<main id="v-rides" class="band" hidden>
+  <div class="row gap"><h1>Rides</h1><div class="row"><label class="btn go" for="fit">Import .fit files</label><input id="fit" type="file" accept=".fit,.zip" multiple class="off"></div></div>
+  <p id="loadsum" class="lead"></p>
+  <div id="bars" aria-label="Riding hours in each of the last 8 weeks"></div>
+  <details><summary>Add a ride by hand</summary>
+    <form id="ride" class="grid"><label>Name<input id="r-name" maxlength="120" placeholder="Morning loop"></label><label>Date<input id="r-date" type="date" required></label><label>Start<input id="r-time" type="time" value="09:00" required></label><label>Minutes<input id="r-min" type="number" min="1" max="1440" required></label><label>Distance in km<input id="r-km" type="number" min="0" step=".1"></label><label>Average heart rate<input id="r-hr" type="number"></label><label>How it felt<select id="r-effort"><option value="easy">Easy</option><option value="steady" selected>Steady</option><option value="hard">Hard</option></select></label><button class="go">Add ride</button></form></details>
+  <div id="ridelist"></div>
+</main>
+
+<main id="v-settings" class="band" hidden>
+  <h1>Settings</h1>
+  <div class="two">
+    <section><h2>Calendars</h2><p>Your commitments are read from here and never changed.</p><ul id="feeds" class="list"></ul>
+      <form id="feed" class="stack"><label>Name<input id="f-name" maxlength="60" placeholder="University"></label><label>ICS link<input id="f-url" type="url" placeholder="https://outlook.office365.com/…/calendar.ics"></label><div class="row"><button class="go">Add calendar</button><label class="btn" for="f-file">Use a file instead</label><input id="f-file" type="file" accept=".ics,text/calendar" class="off"></div></form>
+      <details><summary>Where to find the link in Outlook</summary><p>Open Outlook in your browser, go to the calendar, then Settings and Shared calendars. Under Publish a calendar, pick your calendar, choose Can view all details, press Publish and copy the ICS link. Anyone with that link can see the calendar, so don’t share it. Some universities switch this off. If yours does, export the calendar and use a file.</p></details></section>
+    <section><h2>Garmin</h2><p>Brings in your sleep, HRV and rides using Garmin’s own personal key.</p><p id="g-state"></p>
+      <form id="garmin" class="stack"><label>Personal API key<input id="g-key" type="password" autocomplete="off"></label><div class="row"><button class="go">Save and sync</button><button type="button" id="g-sync">Sync now</button><button type="button" id="g-off" class="bare">Disconnect and delete Garmin data</button></div></form>
+      <label class="tick"><input id="g-ai" type="checkbox"><span>Let <span id="g-who">the AI</span> use my Garmin data when I ask it something</span></label>
+      <p id="g-no" class="small" hidden></p><p class="small">Off unless you turn it on, and off again if you change to another AI company. When on, your sleep, HRV status and recent rides from Garmin are sent with each message, only to answer you. When off, the AI is sent a plan worked out without them. Turning it off also stops earlier chat being sent. An FTP you accept on the Trends page counts as your own setting.</p>
+      <p class="small">Make a key at <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noreferrer">Garmin Connect</a>. It is for your own, non-commercial use, and Garmin says not to share it.</p></section>
+    <section id="ai"><h2>AI</h2><p>Needed for planning with the AI. Everything else works without it. Pick one, then paste its key.</p>
+      <form id="aikey" class="stack"><fieldset class="wide"><legend class="off">AI service</legend><div id="a-list" class="pick-ai"></div></fieldset><p id="a-state" class="small"></p><label><span id="a-label">API key</span><input id="a-key" type="password" autocomplete="off"></label><div class="row"><button class="go">Save</button><button type="button" id="a-off" class="bare">Remove key</button></div></form>
+      <p class="small">When you send a message, your plan, goals, calendar titles, check-in, rides and recent chat go to the AI you picked. Garmin data has its own switch. Prices and limits were checked in December 2026 and can change.</p></section>
+    <section><h2>About you</h2><form id="me" class="stack"><div class="grid"><label>FTP in watts<input id="m-ftp" type="number" min="80" max="500"></label><label>Highest heart rate<input id="m-hr" type="number" min="120" max="230"></label><label>Earliest start<input id="m-early" type="time"></label><label>Latest finish<input id="m-late" type="time"></label><label>Best time to ride<select id="m-prefer"><option value="any">Any time</option><option value="morning">Mornings</option><option value="evening">Evenings</option></select></label></div>
+      <div><label class="tick"><input id="m-power" type="checkbox">I have a power meter</label><label class="tick"><input id="m-trainer" type="checkbox">I can ride indoors</label></div><button class="go">Save</button></form>
+      <form id="town" class="stack"><label>Town, for daylight and weather<input id="t-q" maxlength="80"></label><div class="row"><button>Search</button><span id="t-now" class="small"></span></div><div id="t-list" class="row"></div></form></section>
+    <section><h2>Your data</h2><p>Everything is stored on this computer. Keys are saved there too, unencrypted, in your own user folder.</p><div class="row"><a class="btn" href="/api/export">Download my data</a><button id="wipe">Delete everything</button></div><div id="wipebox" class="row" hidden><b>This can’t be undone.</b><button id="wipeyes" class="go">Delete it all</button><button id="wipeno">Keep it</button></div></section>
+  </div>
+  <p class="small">The recovery score is a simple rule made for this app. It is not Garmin’s score or medical advice. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>.</p>
+</main>
+<script type="module" src="app.js"></script>
+</body></html>
