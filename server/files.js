@@ -1,5 +1,5 @@
-// Downloads: a session as a .zwo workout for Zwift and similar apps, and a week as a calendar file.
-import { KINDS, addDays, hm } from '../shared/engine.js';
+// Downloads: a session as a .zwo workout for Zwift and similar apps, and a week as a calendar file. fit.js makes the .fit ones.
+import { KINDS, addDays, hm, stepsText } from '../shared/engine.js';
 
 const xml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
 export function zwoFor(day) {
@@ -10,13 +10,13 @@ export function zwoFor(day) {
 
 const text = s => String(s).replace(/[\\;,]/g, c => '\\' + c).replace(/\r?\n/g, '\\n');
 const fold = line => { let out = '', n = 0; for (const c of line) { const b = Buffer.byteLength(c); if (n + b > 74) { out += '\r\n '; n = 1; } out += c; n += b; } return out; };
-export function icsFor(days, now) {
+export function icsFor(days, now, way = 'effort') {
   const at = (date, m) => { const d = m >= 1440 ? addDays(date, 1) : date; return d.replaceAll('-', '') + 'T' + hm(m % 1440).replace(':', '') + '00'; };
   const made = now.toISOString().replace(/[-:]|\.\d+/g, ''), out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ride Planner//EN'];
   const add = (id, date, start, min, title, note) => out.push('BEGIN:VEVENT', `UID:${id}-${date}@ride-planner`, `DTSTAMP:${made}`, `DTSTART:${at(date, start)}`, `DTEND:${at(date, start + min)}`, `SUMMARY:${text(title)}`, `DESCRIPTION:${text(note)}`, 'END:VEVENT');
   for (const d of days) {
     if (d.past) continue;
-    if (d.start != null) add('ride', d.date, d.start, d.min, d.name, d.target);
+    if (d.start != null) add('ride', d.date, d.start, d.min, d.name, d.fixed ? d.target : `${d.target}\n\n${stepsText(d.steps, way)}`);
     if (d.strength) add('strength', d.date, d.strength.start, d.strength.min, 'Strength', '30 minutes');
   }
   return [...out, 'END:VCALENDAR', ''].map(fold).join('\r\n');

@@ -43,12 +43,12 @@ export function view(store, state, monday, opts) {
       sum: { min: total, hard: P.days.filter(d => d.kind === 'hard' || E.KINDS[d.kind]?.hard).length, off: P.days.filter(d => !d.min).length },
       days: P.days.map((d, i) => ({
         ...d, done: undefined, day: E.DAYS[i], today: i === week.today, label: E.label(d), name: d.past ? (d.min ? 'Ridden' : 'No ride recorded') : E.KINDS[d.kind].name, hard: d.kind === 'hard' || !!E.KINDS[d.kind]?.hard, fixed: !!E.KINDS[d.kind]?.fixed,
-        target: d.past ? '' : E.target(state.profile, d.kind, d.min), segments: d.past ? [] : E.segments(d.kind, d.min), reasons: E.reasons(week, P, i),
+        target: d.past ? '' : E.target(state.profile, d.kind, d.min), segments: d.past ? [] : E.segments(d.kind, d.min), steps: d.past ? [] : E.steps(state.profile, d.kind, d.min), reasons: E.reasons(week, P, i),
         events: week.days[i].events, ignored: week.days[i].ignored, noStrength: !!state.skips[d.date], rides: week.days[i].done.map(r => ({ id: r.id, name: r.name, min: r.min, km: r.km, load: r.load, start: E.toMin(r.start.slice(11, 16)), hard: r.hard })),
       })),
       goals: state.goals.map(g => ({ ...g, progress: E.progress(week, P, g) })),
       season: E.season(state.goals, E.iso(opts?.now ?? new Date())),
-      verdict: E.verdict(week, P), profile: state.profile, setup: state.setup,
+      verdict: E.verdict(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup,
     },
   };
 }

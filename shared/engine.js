@@ -256,17 +256,46 @@ export function segments(kind, min) {
   return [[warm, 58], ...mid, [left - warm, 50]];
 }
 
+// How hard to go, in each of the ways a session can be followed. `p` is percent of FTP.
+// A range and not one number, because outdoors a device given one exact number complains all the time.
+export const powerRange = p => p > 80 ? [p - 3, p + 3] : [Math.max(40, p - 8), p <= 50 ? 55 : p + 7];
+const effortOf = p => p > 105 ? 9 : p > 95 ? 8 : p > 80 ? 7 : p > 55 ? 3 : 2;
+const FEEL = { 2: 'very easy', 3: 'easy, you can talk in sentences', 7: 'hard but steady, you can say a few words', 8: 'very hard, you can only manage a word or two', 9: 'close to your limit' };
+// Percent of the highest heart rate. Usual training zones count from threshold heart rate, taken here as 90% of the highest,
+// as the training load does. Efforts above FTP get none: they are over before the heart catches up.
+const heartRange = (p, part) => p > 105 ? null : p > 95 ? [86, 93] : p > 80 ? [81, 87] : part === 'steady' ? p > 55 ? [62, 75] : [50, 65] : [50, 75];
+
+// A session step by step, for a device, the guided session and the calendar. `part` is warm, work, easy, steady or cool.
+export function steps(profile, kind, min) {
+  const seg = segments(kind, min), n = seg.filter(s => s[1] > 80).length, W = profile.ftp, H = profile.maxHr;
+  let k = 0;
+  return seg.map(([m, p], i) => {
+    const part = p > 80 ? 'work' : seg.length === 1 ? 'steady' : i === 0 ? 'warm' : i === seg.length - 1 ? 'cool' : n ? 'easy' : 'steady';
+    const power = powerRange(p), heart = heartRange(p, part), effort = effortOf(p);
+    const watts = W ? power.map(x => Math.round(W * x / 500) * 5) : null, hr = H && heart ? heart.map(x => Math.round(H * x / 100)) : null;
+    return {
+      part, name: { warm: 'Warm up', work: `Hard ${p > 80 ? ++k : k} of ${n}`, easy: 'Easy', steady: 'Steady', cool: 'Cool down' }[part], min: m, power, watts, hr, effort,
+      aim: { power: watts ? `${watts[0]} to ${watts[1]} W` : `${power[0]} to ${power[1]}% of FTP`, hr: hr && `${hr[0]} to ${hr[1]} bpm`, effort: `${effort} out of 10, ${FEEL[effort]}` },
+    };
+  });
+}
+// The ways this rider can follow a session, best first. Everyone can go by how hard it feels.
+export const ways = profile => [profile.power && 'power', profile.maxHr && 'hr', 'effort'].filter(Boolean);
+export const wayFor = (profile, wanted) => ways(profile).includes(wanted) ? wanted : ways(profile)[0];
+export const stepsText = (list, way) => list.map(s => `${s.name}: ${dur(s.min)}, ${s.aim[way] ?? s.aim.effort}`).join('\n');
+
 export function target(profile, kind, min) {
   const seg = segments(kind, min), hard = seg.filter(s => s[1] > 80);
   const watts = profile.power && profile.ftp ? p => Math.round(profile.ftp * p / 500) * 5 : null;
   if (!seg.length) return 'No riding. Walk or stretch if you feel like it';
   if (kind === 'event') return 'Start easier than feels right, and eat early';
+  const main = steps(profile, kind, min).find(s => hard.length ? s.part === 'work' : s.part === 'steady'), beats = !watts && main?.hr ? `, about ${main.aim.hr}` : '';
   if (hard.length) {
     const p = hard[0][1];
-    return `${hard.length} × ${hard[0][0]} min ${watts ? `at ${watts(p - 3)} to ${watts(p + 3)} W` : `at ${p > 105 ? 9 : p > 95 ? 8 : 7} out of 10 effort`}, easy between`;
+    return `${hard.length} × ${hard[0][0]} min at ${watts ? `${watts(p - 3)} to ${watts(p + 3)} W` : `${effortOf(p)} out of 10 effort${beats}`}, easy between`;
   }
-  if (kind === 'recovery') return watts ? `Stay under ${watts(55)} W` : 'Very easy, 2 out of 10 effort';
-  return watts ? `Steady at ${watts(60)} to ${watts(75)} W` : 'Steady, you can still talk in sentences';
+  if (kind === 'recovery') return watts ? `Stay under ${watts(55)} W` : 'Very easy, 2 out of 10 effort' + beats;
+  return watts ? `Steady at ${watts(60)} to ${watts(75)} W` : 'Steady, you can still talk in sentences' + beats;
 }
 
 export const label = d => d.past ? (d.min ? `${dur(d.min)} ridden` : 'No ride recorded') : d.min ? `${KINDS[d.kind].name}, ${dur(d.min)}` : KINDS[d.kind].name;

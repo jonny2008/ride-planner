@@ -1,6 +1,6 @@
 // intervals.icu, with the rider's personal API key. Reads rides, and sends planned sessions to its calendar,
 // from where it can pass them on to Garmin, Wahoo and others.
-import { KINDS, addDays, hm } from '../shared/engine.js';
+import { KINDS, addDays, hm, powerRange } from '../shared/engine.js';
 import { UserError } from './errors.js';
 import { json, num, request } from './http.js';
 import { isBike } from './rides.js';
@@ -36,9 +36,9 @@ export async function sync({ store, today, first }) {
   return { rides, left };
 }
 
-// intervals.icu's own workout text. Ranges matter outdoors: with one exact number a Garmin complains all the time.
+// intervals.icu's own workout text.
 export function workoutText(day) {
-  return day.segments.map(([m, p]) => `- ${m}m ${p > 80 ? `${p - 3}-${p + 3}` : `${Math.max(40, p - 8)}-${p + 7}`}%`).join('\n');
+  return day.segments.map(([m, p]) => `- ${m}m ${powerRange(p).join('-')}%`).join('\n');
 }
 const idOf = date => 'ride-planner-' + date;
 export function events(days) {

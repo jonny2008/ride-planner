@@ -146,3 +146,15 @@ test('a taper never adds hard sessions', () => {
 test('a short night holds hard work back however fresh the legs are', () => {
   assert.equal(E.readiness(week({ check: { sleep: 5.5, hrv: 'balanced', legs: 'fresh' } })), 64);
 });
+
+test('every session has steps that can be followed with or without a power meter', () => {
+  for (const kind of Object.keys(E.KINDS)) for (const min of [20, 40, 65, 180]) {
+    const seg = E.segments(kind, kind === 'rest' ? 0 : min), all = E.steps({ ftp: 240, maxHr: 190 }, kind, kind === 'rest' ? 0 : min), none = E.steps({}, kind, kind === 'rest' ? 0 : min);
+    assert.deepEqual(all.map(s => s.min), seg.map(s => s[0]));
+    for (const s of all) assert.ok(s.watts[0] < s.watts[1] && s.aim.power.endsWith(' W') && (!s.hr || s.hr[0] < s.hr[1] && s.hr[1] <= 190) && s.effort >= 2 && s.effort <= 9, kind);
+    for (const s of none) assert.ok(s.watts === null && s.hr === null && s.aim.hr === null && s.aim.effort, kind);
+  }
+  assert.deepEqual(E.steps({}, 'threshold', 65).filter(s => s.part === 'work').map(s => s.name), ['Hard 1 of 4', 'Hard 2 of 4', 'Hard 3 of 4', 'Hard 4 of 4']);
+  assert.deepEqual([E.ways({}), E.ways({ power: true, maxHr: 180 }), E.wayFor({ maxHr: 180 }, 'power')], [['effort'], ['power', 'hr', 'effort'], 'hr']);
+  assert.match(E.target({ maxHr: 190 }, 'threshold', 65), /8 out of 10 effort, about 163 to 177 bpm/);
+});
