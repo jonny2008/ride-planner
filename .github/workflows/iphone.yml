@@ -1,0 +1,59 @@
+# Builds the iPhone app on one of GitHub's Macs, because it can't be built on Windows.
+# A run takes a few minutes of the free monthly allowance, so it only starts when something it uses has changed.
+name: iPhone app
+on:
+  push:
+    paths: ['ios/**', 'shared/**', 'server/**', '.github/workflows/iphone.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Pack and check the planning code
+        run: npm ci --omit=dev && cd ios/core && npm ci && npm test
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project RidePlanner.xcodeproj -scheme RidePlanner -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/sim ARCHS=arm64 CODE_SIGN_IDENTITY=- build | tee build.log | grep -E "error:|warning:|BUILD" || { grep -A5 "error" build.log | tail -60; exit 1; }
+      - name: Run it and take pictures
+        working-directory: ios
+        run: |
+          mkdir -p shots
+          PHONE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([p['udid'] for k in sorted(d) if 'iOS' in k for p in d[k] if p['name'].startswith('iPhone 17')][-1])")
+          xcrun simctl boot $PHONE && xcrun simctl bootstatus $PHONE -b > /dev/null
+          xcrun simctl status_bar $PHONE override --time 09:41 --batteryState charged --batteryLevel 100
+          xcrun simctl install $PHONE build/sim/Build/Products/Debug-iphonesimulator/RidePlanner.app
+          for S in setup today week day coach rides settings; do
+            (xcrun simctl launch --console-pty --terminate-running-process $PHONE app.rideplanner.ios -demo -screen $S > shots/$S.log 2>&1 &)
+            sleep $([ $S = setup ] && echo 12 || echo 16)
+            xcrun simctl io $PHONE screenshot shots/$S.png > /dev/null 2>&1
+          done
+          xcrun simctl ui $PHONE appearance dark; sleep 2; (xcrun simctl launch --console-pty --terminate-running-process $PHONE app.rideplanner.ios -demo -screen today > /dev/null 2>&1 &) ; sleep 16; xcrun simctl io $PHONE screenshot shots/today-dark.png > /dev/null 2>&1
+          grep -h DEMO shots/*.log | sort | uniq -c; ! grep -q "DEMO.*FAIL" shots/*.log && grep -q "DEMO keychain ok" shots/today.log
+      - name: Build for the iPhone, unsigned
+        if: success()
+        working-directory: ios
+        run: |
+          xcodebuild -project RidePlanner.xcodeproj -scheme RidePlanner -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO build | grep -E "error:|BUILD"
+          mkdir -p build/Payload && cp -R build/device/Build/Products/Release-iphoneos/RidePlanner.app build/Payload/
+          cd build && zip -qry ../RidePlanner.ipa Payload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone
+          path: |
+            ios/RidePlanner.ipa
+            ios/shots
+            ios/build.log
+          retention-days: 7
+          if-no-files-found: ignore

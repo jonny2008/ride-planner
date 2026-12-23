@@ -1,0 +1,5 @@
+# Made by core/build.mjs
+RidePlanner/Resources/core.js
+build/
+*.ipa
+xcuserdata/
