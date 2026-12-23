@@ -4,3 +4,6 @@ node/
 *.db*
 .env*
 *.log
+dist/
+dist-next/
+check/

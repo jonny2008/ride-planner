@@ -36,12 +36,13 @@ const ops = {
     const g = goalFrom(c);
     if (!g) return;
     const old = Object.hasOwn(GOAL_LIMITS, g.type) && s.goals.find(x => x.type === g.type);
-    if (old) old.target = g.target; else if (s.goals.length < 20) c.first === true ? s.goals.unshift(g) : s.goals.push(g); else return;
+    if (old) { if (old.target !== g.target) delete old.from; old.target = g.target; } else if (s.goals.length < 20) c.first === true ? s.goals.unshift(g) : s.goals.push(g); else return;
     return (old ? 'Goal changed: ' : 'New goal: ') + goalText(g);
   },
   update_goal(s, c) {
     const i = s.goals.findIndex(x => x.id === c.id), g = i >= 0 && goalFrom(c, s.goals[i]);
     if (!g) return;
+    if (s.goals[i].from && s.goals[i].target === g.target) g.from = s.goals[i].from;
     s.goals.splice(i, 1);
     c.first === true ? s.goals.unshift(g) : s.goals.splice(i, 0, g);
     return 'Goal changed: ' + goalText(g) + (c.first === true && i > 0 ? ', now first' : '');
@@ -108,13 +109,16 @@ const ops = {
     if (HRV.includes(c.hrv)) { k.hrv = c.hrv; hit = true; }
     if (LEGS.includes(c.legs)) { k.legs = c.legs; hit = true; }
     if (!hit) return;
+    if (k.from) k.from = Object.fromEntries(Object.entries(k.from).filter(([f]) => k[f] === s.checks[x.today][f])); // a new answer is the rider's own
     s.checks[x.today] = k;
     return 'This morning’s check-in updated';
   },
   clear_checkin(s, c, x) { if (s.checks[x.today]) { delete s.checks[x.today]; return 'Check-in cleared'; } },
   profile(s, c) {
     const p = s.profile, was = JSON.stringify(p);
+    const ftp = p.ftp;
     if (c.ftp === null) p.ftp = null; else if (number(c.ftp)) p.ftp = clamp(Math.round(number(c.ftp)), 80, 500);
+    if (p.ftp !== ftp) delete p.ftpFrom; // a number the rider typed is their own
     if (c.maxHr === null) p.maxHr = null; else if (number(c.maxHr)) p.maxHr = clamp(Math.round(number(c.maxHr)), 120, 230);
     for (const f of ['power', 'trainer']) if (typeof c[f] === 'boolean') p[f] = c[f];
     if (['any', 'morning', 'evening'].includes(c.prefer)) p.prefer = c.prefer;

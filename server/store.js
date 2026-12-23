@@ -23,6 +23,7 @@ export function openStore(file) {
   if (file !== ':memory:') chmodSync(file, 0o600); // holds API keys, so keep it to this user
   db.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA secure_delete = ON;
     CREATE TABLE IF NOT EXISTS docs (key TEXT PRIMARY KEY, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS undo (id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS rides (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, ext TEXT, start TEXT NOT NULL, json TEXT NOT NULL, UNIQUE (source, ext));
@@ -72,6 +73,7 @@ export function openStore(file) {
       setDoc('state', JSON.parse(r.json));
       return true;
     },
+    clearUndo: () => q('DELETE FROM undo').run(),
     canUndo: () => !!q('SELECT 1 FROM undo LIMIT 1').get(),
 
     secrets: () => getDoc('secrets', {}),
@@ -114,6 +116,7 @@ export function openStore(file) {
       for (const r of rows) { const o = out[r.date] ??= { sleep: null, ms: null }; o.sleep ??= r.sleep; if (r.source === one) o.ms = r.ms; }
       return { days: out, hrvFrom: one ?? null };
     },
+    nights: () => q('SELECT * FROM nights ORDER BY date').all(),
     setNight: (source, date, { sleep = null, hrv = null, ms = null }) => q('INSERT INTO nights VALUES (?, ?, ?, ?, ?) ON CONFLICT (date, source) DO UPDATE SET sleep = COALESCE(excluded.sleep, sleep), hrv = COALESCE(excluded.hrv, hrv), ms = COALESCE(excluded.ms, ms)').run(date, source, sleep, hrv, ms),
     dropNights: (source, before) => q('DELETE FROM nights WHERE source = ? AND date < ?').run(source, before),
     hasData: source => !!q('SELECT 1 FROM nights WHERE source = ? UNION ALL SELECT 1 FROM rides WHERE source = ? LIMIT 1').get(source, source),
@@ -123,6 +126,7 @@ export function openStore(file) {
       q("UPDATE docs SET json = json_set(json, '$.first', json('true')) WHERE key LIKE 'sync:%'").run();
       for (const k of ['sync:' + source, 'planned', 'folders:seen']) q('DELETE FROM docs WHERE key = ?').run(k);
       if (chat) q('DELETE FROM messages').run();
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     },
 
     feeds: () => q('SELECT * FROM feeds ORDER BY id').all(),
@@ -131,13 +135,14 @@ export function openStore(file) {
     failFeed: (id, error) => q('UPDATE feeds SET error = ? WHERE id = ?').run(error, id),
     removeFeed: id => q('DELETE FROM feeds WHERE id = ?').run(id).changes > 0,
 
-    messages: () => q('SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT 60) ORDER BY id').all().map(msg),
+    messages: (last = 60) => q('SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT ?) ORDER BY id').all(last).map(msg),
     message: id => msg(q('SELECT * FROM messages WHERE id = ?').get(id)),
     addMessage: (who, text, extra) => Number(q('INSERT INTO messages (who, text, json) VALUES (?, ?, ?)').run(who, text, extra ? JSON.stringify(extra) : null).lastInsertRowid),
     setMessage: (id, extra) => q('UPDATE messages SET json = ? WHERE id = ?').run(JSON.stringify(extra), id),
     dropMessage: id => q('DELETE FROM messages WHERE id = ?').run(id),
     clearMessages: () => q('DELETE FROM messages').run(),
 
-    wipe: () => db.exec('DELETE FROM docs; DELETE FROM undo; DELETE FROM rides; DELETE FROM nights; DELETE FROM feeds; DELETE FROM messages;'),
+    // VACUUM and the checkpoint rewrite the file, so nothing deleted can still be read out of it.
+    wipe: () => db.exec('DELETE FROM docs; DELETE FROM undo; DELETE FROM rides; DELETE FROM nights; DELETE FROM feeds; DELETE FROM messages; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'),
   };
 }
