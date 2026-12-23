@@ -215,3 +215,8 @@ test('a recorded ride to work doesn’t replace the day’s session', () => {
   const d = E.plan(w).days[1]; assert.ok(!d.past); assert.equal(d.commute, 61, 'the ride there as recorded, and the ride home still to come');
   w.days[1].done = [{ min: 90, bike: true, hard: false }]; assert.ok(E.plan(w).days[1].past);
 });
+test('a long ride shortened to fit outside says so', () => {
+  const w = week(); w.days.forEach((d, i) => { d.events = [{ title: 'Busy', start: 0, end: i === 5 ? 780 : 1440 }]; }); Object.assign(w.days[5], { rain: false, dusk: 960 });
+  const d = E.plan(w).days[5]; assert.equal(d.kind, 'long'); assert.ok(d.cut && !d.inside);
+  assert.match(E.reasons(w, E.plan(w), 5).find(r => r[0] === 'Goal')[1], /so that it fits outside/);
+});
