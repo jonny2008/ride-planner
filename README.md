@@ -19,6 +19,8 @@ The releases are in this private repository, so the app needs a key that can rea
 
 It is in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux), apart from the app, so updating or uninstalling leaves it alone. Keys for the connected services are stored there unencrypted.
 
+After a planned session the app asks how it went: whether you did it, and how hard it was or what got in the way. Save a ride from the guided screen and that question is answered for you. The answers stay in that folder, with the plan for that day. They never go to an AI and don't change your plan. The guided ride itself, with how it felt, counts like any other ride: it adds to your training load and goes with a chat message. **Download my data** includes them.
+
 ## Connect your accounts
 
 All of these are in **Settings**, and all are optional.
@@ -91,7 +93,7 @@ If you already use intervals.icu, connect it in Settings and it can take your se
 |---|---|
 | `shared/engine.js` | Planning rules, with no page or network code |
 | `shared/science.js` | What the Science page says about each rule, with its sources. Change it together with the rule |
-| `server/` | Local server and storage. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `files.js` and `fit.js` make the downloads, `device.js` writes to a plugged-in Garmin, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
+| `server/` | Local server and storage. `sessions.js` keeps what was planned and how the rider says it went. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `files.js` and `fit.js` make the downloads, `device.js` writes to a plugged-in Garmin, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
 | `public/` | The page |
 | `electron/` | The Windows app: its window, the process the server runs in, and updates |
 | `scripts/windows-check.mjs` | Installs, opens, updates and removes the app on a GitHub Windows machine |

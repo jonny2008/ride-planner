@@ -18,6 +18,7 @@ import { icsFor, zwoFor } from './files.js';
 import { NAME } from './name.js';
 import { fileName, fitFor } from './fit.js';
 import { PROVIDERS, provider } from './providers.js';
+import * as sessions from './sessions.js';
 import { SOURCES, allowed, markOrigins, mergeOrigins, source, stateFor } from './sources.js';
 import { view } from './week.js';
 import { forecast, places } from './weather.js';
@@ -75,7 +76,9 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     const all = store.getDoc('planned', {}), was = all[d.date];
     if (was?.kind === d.kind && was?.min === d.min) return;
     const s = store.state(), from = s.locks[d.date] ? s.locks[d.date].from : planOrigins(s);
-    all[d.date] = { kind: d.kind, min: d.min, ...(from?.length ? { from } : {}) };
+    // `first` is the plan as the day began, before a check-in or a change moved it.
+    const now = { kind: d.kind, min: d.min, start: d.start ?? null, ...(from?.length ? { from } : {}) };
+    all[d.date] = { ...now, first: was ? was.first ?? { kind: was.kind, min: was.min, start: was.start ?? null, ...(was.from ? { from: was.from } : {}) } : now };
     store.setDoc('planned', Object.fromEntries(Object.entries(all).sort().slice(-90)));
   }
   const linked = from => { const dates = Array.from({ length: 28 }, (_, i) => E.addDays(from, i)); return Object.entries(calendar.eventsFor(store, dates)).flatMap(([date, l]) => l.map(e => ({ ...e, date }))); };
@@ -94,7 +97,8 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   async function answer(res, week, before) {
     const state = store.state(), v = await see(state, week);
     remember(v.json);
-    res.json({ ...v.json, withheld: withheld().map(s => s.name), canUndo: store.canUndo(), changed: before ? E.diff(before, v.plan) : undefined, messages: await messages(state), ai: aiReady(), aiName: provided().who });
+    for (const d of v.json.days) d.answer = sessions.answered(store, d.date, today());
+    res.json({ ...v.json, question: state.setup ? sessions.question(store, today(), clock().getHours() * 60 + clock().getMinutes()) : null, withheld: withheld().map(s => s.name), canUndo: store.canUndo(), changed: before ? E.diff(before, v.plan) : undefined, messages: await messages(state), ai: aiReady(), aiName: provided().who });
   }
   async function change(week, res, make) {
     const old = store.state(), before = (await see(old, week)).plan, next = make(old, before);
@@ -113,7 +117,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
       try {
         const got = { rides: [], nights: [], hrv: [], left: 0, ...await s.api.sync({ store, today: today(), first: !last.ok || !!last.first }) };
         for (const n of [...got.nights, ...got.hrv]) store.setNight(id, n.date, n);
-        if (s.api.KEEP) store.dropNights(id, E.addDays(today(), -s.api.KEEP));
+        if (s.api.KEEP) { const old = E.addDays(today(), -s.api.KEEP); store.dropNights(id, old); sessions.dropPlans(store, id, old); }
         const added = got.rides.filter(r => store.addRide(r, { quiet: true }).added).length;
         store.setDoc('sync:' + id, { ok: Date.now(), tried: Date.now(), nights: got.nights.length, hrv: got.hrv.length, rides: added, left: got.left });
       } catch (e) {
@@ -165,6 +169,13 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     const week = monday(req.body?.week), before = (await see(store.state(), week)).plan;
     store.undo();
     await answer(res, week, before);
+  });
+
+  // How a planned session went. Kept here only: the chat below never includes it.
+  app.post('/api/sessions/:date', async (req, res) => {
+    if (!E.parseDate(req.params.date)) throw new UserError('That day isn’t valid.');
+    sessions.answer(store, req.params.date, req.body ?? {}, { today: today(), at: clock().toISOString() });
+    await answer(res, monday(req.body?.week));
   });
 
   const planned = () => store.getDoc('planned', {});
@@ -279,6 +290,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     if (had?.access) await Promise.resolve(s.api.disconnect?.(had)).catch(() => {});
     store.setSecret(s.id, ''); // a sync may also have saved a newer token
     const c = consent(); store.setDoc('sharing', { ...c, on: c.on.filter(id => id !== s.id), ever: c.ever.filter(id => id !== s.id) });
+    sessions.dropPlans(store, s.id); // before forget, which also clears deleted data out of the file
     store.forget(s.id, { chat });
     if (s.id === 'intervals') store.setDoc('sent', {});
     res.json({ ...settings(), chatCleared: chat });
@@ -347,7 +359,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
 
   app.get('/api/export', (req, res) => {
     res.set('Content-Disposition', `attachment; filename="ride-planner-${today()}.json"`);
-    res.json({ exported: clock().toISOString(), plan: store.state(), rides: store.rides(), nights: store.nights(), calendars: store.feeds().map(f => ({ name: f.name, ics: f.ics })), chat: store.messages(1e9) });
+    res.json({ exported: clock().toISOString(), plan: store.state(), rides: store.rides(), nights: store.nights(), planned: planned(), answers: store.getDoc('answers', {}), calendars: store.feeds().map(f => ({ name: f.name, ics: f.ics })), chat: store.messages(1e9) });
   });
   app.post('/api/wipe', async (req, res) => { if (req.body?.sure !== true) throw new UserError('Not confirmed.'); for (const s of SOURCES) store.setSecret(s.id, ''); await Promise.allSettled(Object.values(running)); store.wipe(); store.setDoc('origins', 1); res.json({}); });
 

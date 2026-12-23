@@ -10,6 +10,10 @@ const aim = (s, way) => s.aim[way] ?? s.aim.effort;
 // A saved ride counts as the rider's own and an AI may see it, so it says nothing about the plan, which a connected service may have shaped.
 export const guidedRide = Object.freeze({ name: 'Guided ride' });
 
+// Riding it here answers whether it was done, so the Plan page doesn't ask about it too. Null when that can't be said:
+// a session borrowed from another day, or one the rider has already answered.
+export const outcome = (day, date, min) => day.date !== date || day.answer ? null : min >= day.min * .9 ? 'done' : 'changed';
+
 export function createSession({ api, toast, week, saved }) {
   const take = document.createElement('dialog'), guide = document.createElement('dialog');
   take.id = 'take'; guide.id = 'guide'; take.setAttribute('aria-labelledby', 'take-h'); guide.setAttribute('aria-labelledby', 'g-name');
@@ -140,7 +144,10 @@ ${min ? `<form id="g-save" class="stack"><fieldset><legend>How did it feel?</leg
   guide.addEventListener('submit', async e => {
     e.preventDefault(); e.stopPropagation();
     const b = e.target.querySelector('button'); b.disabled = true;
-    try { await api('rides', { body: { ...guidedRide, date: run.date, time: run.time, min: Math.max(1, Math.round(run.rode / 60)), effort: e.target.felt.value } }); leave(); toast('Ride saved.'); saved(); } catch (x) { b.disabled = false; toast(x.message); }
+    const min = Math.max(1, Math.round(run.rode / 60)), did = outcome(day, run.date, min);
+    try { await api('rides', { body: { ...guidedRide, date: run.date, time: run.time, min, effort: e.target.felt.value } }); } catch (x) { b.disabled = false; return toast(x.message); }
+    if (did) try { for (const body of [{ did }, { skip: true }]) await api('sessions/' + day.date, { body }); } catch { /* the ride is saved, and the Plan page can still ask */ }
+    leave(); toast('Ride saved.'); saved();
   });
   return { open, start };
 }

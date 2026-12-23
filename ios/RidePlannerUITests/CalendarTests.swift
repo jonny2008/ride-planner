@@ -13,8 +13,11 @@ final class CalendarTests: XCTestCase {
         let allow = system.buttons["Allow Full Access"]
         XCTAssertTrue(allow.waitForExistence(timeout: 20))
         allow.tap()
+        // A tap while the question is still sliding in can miss.
+        if !allow.waitForNonExistence(timeout: 5) { print("TEST the tap on Allow missed"); allow.tap() }
+        XCTAssertTrue(allow.waitForNonExistence(timeout: 10), "iOS is still asking about the calendar")
         XCTAssertTrue(app.staticTexts["Calendars to plan around"].waitForExistence(timeout: 20))
-        XCTAssertTrue(ask.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(ask.waitForNonExistence(timeout: 20), "Access was answered, but Settings still offers to ask")
 
         // The demo adds “Dentist” to the simulator's calendar, tomorrow at 19:00.
         app.terminate()
