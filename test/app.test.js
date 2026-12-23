@@ -23,6 +23,7 @@ import { start } from '../server/start.js';
 import { guidedRide } from '../public/session.js';
 import { at, clock, startOf, total } from '../public/session-clock.js';
 import { freshState, openStore } from '../server/store.js';
+import { markOrigins, stateFor } from '../server/sources.js';
 import { readForecast } from '../server/weather.js';
 import { buildWeek } from '../server/week.js';
 
@@ -175,12 +176,19 @@ test('the simple settings: town, travel, indoors, and what the AI gets of them',
   let v = await set({ op: 'profile', lat: 53.8, lon: -1.55, place: 'Leeds', travel: 20, cycleIn: true, trainer: true, indoorMax: 90, wet: 'any', dark: true });
   const day = v.days[2], ev = n => day.events.find(e => e.title === n);
   assert.deepEqual([ev('Seminar').away, ev('Online class').away], [true, false]); assert.equal(day.trips.length, 2); assert.equal(day.commute, 40); assert.ok(v.around.travel);
-  assert.ok(!JSON.stringify(v).includes('Secret Street'), 'the place itself is never kept');
+  assert.ok(!JSON.stringify(v).includes('Secret Street'), 'the place itself doesn’t reach the page');
   v = await set({ op: 'mark_away', id: ev('Seminar').id, away: false }); assert.equal(v.days[2].trips, undefined);
   aiAnswer = { reply: 'Noted.', changes: [{ op: 'profile', travel: 35 }] }; await call('chat', { text: 'My commute is 35 minutes' });
   const sent = JSON.stringify(aiSaw.messages); assert.ok(sent.includes('travel_minutes_each_way') && !sent.includes('Leeds') && !sent.includes('Secret Street') && !/"away"/.test(sent));
   v = await set({ op: 'profile', lat: null, travel: null, indoorMax: 9999, wet: 'soup' }); assert.deepEqual([v.profile.lat, v.profile.place, v.profile.travel, v.profile.indoorMax, v.profile.wet], [null, '', null, 300, 'any']);
   await call('feeds/' + s.feeds.at(-1).id, undefined, 'DELETE'); await call('chat', undefined, 'DELETE');
+});
+test('travel an AI worked out from a service is hidden again when sharing stops', () => {
+  const old = freshState(), garmin = [{ source: 'garmin' }], x = { today: '2027-01-19', calendar: [] };
+  const next = markOrigins(old, applyChanges(old, [{ op: 'profile', travel: 22, cycleIn: true, trainer: true }], x).state, { ai: garmin });
+  const off = stateFor(next, id => id !== 'garmin').profile; assert.deepEqual([off.travel, off.cycleIn, off.trainer, off.from], [null, false, false, undefined]);
+  assert.equal(stateFor(next, () => true).profile.travel, 22);
+  const own = applyChanges(next, [{ op: 'profile', travel: 25 }], x).state; assert.equal(stateFor(own, () => false).profile.travel, 25, 'a number the rider typed is their own');
 });
 test('the forecast by the hour covers the hour that follows, for the first days only', () => {
   const time = Array.from({ length: 24 * 8 }, (_, i) => new Date(Date.UTC(2027, 0, 20, i)).toISOString().slice(0, 16)), days = [...new Set(time.map(t => t.slice(0, 10)))];

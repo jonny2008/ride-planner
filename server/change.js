@@ -124,7 +124,7 @@ const ops = {
   },
   clear_checkin(s, c, x) { if (s.checks[x.today]) { delete s.checks[x.today]; return 'Check-in cleared'; } },
   profile(s, c) {
-    const p = s.profile, was = JSON.stringify(p);
+    const p = s.profile, was = JSON.stringify(p), old = { ...p };
     const ftp = p.ftp;
     if (c.ftp === null) p.ftp = null; else if (number(c.ftp)) p.ftp = clamp(Math.round(number(c.ftp)), 80, 500);
     if (p.ftp !== ftp) delete p.ftpFrom; // a number the rider typed is their own
@@ -138,6 +138,7 @@ const ops = {
     if (b - a >= 60) { p.earliest = a; p.latest = b; }
     if (c.lat === null) { p.lat = p.lon = null; p.place = ''; }
     if (number(c.lat) != null && number(c.lon) != null && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180) { p.lat = number(c.lat); p.lon = number(c.lon); p.place = String(c.place ?? '').slice(0, 120); }
+    if (p.from) p.from = Object.fromEntries(Object.entries(p.from).filter(([k]) => p[k] === old[k])); // the same goes for these
     return JSON.stringify(p) === was ? undefined : 'Your details updated';
   },
   finish_setup(s) { s.setup = true; return 'Setup finished'; },

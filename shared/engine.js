@@ -27,7 +27,13 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
 export const toMin = t => { const m = /^(\d{1,2}):(\d\d)$/.exec(t || ''); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
 export const dur = m => m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : '');
-export const titleKey = t => String(t ?? '').trim().toLowerCase().slice(0, 120); // how the plan remembers which events are away from home
+// How the plan remembers which events are away from home: a number made from the title, so no title is left behind when a calendar is removed.
+export const titleKey = t => {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const c of String(t ?? '').trim().toLowerCase()) { const n = c.codePointAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); }
+  a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);
+  return 't' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+};
 export const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Dates travel as YYYY-MM-DD in the rider's own time zone.

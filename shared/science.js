@@ -119,7 +119,7 @@ export const TOPICS = [
   {
     id: 'commute', title: 'Riding to work or university', level: 'some', who: 'Healthy adults, not trained cyclists',
     does: 'If you ride there and back, those minutes count as easy riding towards your weekly hours, so the plan adds less on top. A day with only that ride still counts as a day off. Trips in weather you wouldn’t ride in are left out.',
-    found: 'In a trial of 48 adults, at least 20 minutes of cycling to work a day for eight weeks improved fitness. A trial of 26 adults cycling about two and a half hours a week for ten weeks also found an improvement.',
+    found: 'In a trial of 48 adults, at least 20 minutes of cycling to work a day for eight weeks improved fitness. In another trial, of 26 adults, those who cycled to work for about two and a half hours a week for ten weeks also improved.',
     unsure: 'The people in both trials weren’t training for cycling, so it may do less if you already ride a lot. Counting it as easy riding, and still calling that day a day off, are our choices. If you ride there hard, record it, and it counts as it was.',
     sources: [doi('Møller and others', 2011, 'Eight weeks of cycling to work', '10.1016/j.ypmed.2011.06.007'), doi('Novis and others', 2025, 'Ten weeks of cycling to work', '10.1002/ejsc.12289')],
   },

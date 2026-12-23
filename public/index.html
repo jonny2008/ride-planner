@@ -31,7 +31,7 @@
         <label><input type="radio" name="aim" value="hours"><span><b>Ride regularly</b>Keep a steady habit</span></label>
       </div></fieldset>
     <div class="row top" id="s-event" hidden><label>Event name<input id="s-ename" maxlength="80"></label><label>Date<input id="s-edate" type="date"></label></div>
-    <div class="row top"><label>Hours you can ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label><label>Your town, for the weather<input id="s-town" maxlength="80" placeholder="Optional" autocomplete="off"></label></div>
+    <div class="row top"><label>Hours you can ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label><label>Your town, for the weather<input id="s-town" maxlength="80" placeholder="Optional" autocomplete="off"><small>Sent to Open-Meteo for the forecast.</small></label></div>
     <div><label class="tick"><input id="s-power" type="checkbox">I have a power meter or smart trainer that shows watts</label><label class="tick"><input id="s-trainer" type="checkbox">I can ride indoors</label></div>
     <label id="s-ftpbox">FTP in watts<input id="s-ftp" type="number" min="80" max="500" inputmode="numeric"><small>Leave it empty if you don’t know. Sessions will use effort out of 10.</small></label>
     <label>Highest heart rate you’ve seen<input id="s-hr" type="number" min="120" max="230" inputmode="numeric"><small>Only if you wear a heart rate monitor. Leave it empty if you don’t know.</small></label>
@@ -82,7 +82,7 @@
       <li><div class="f"><label for="a-early">I can ride from</label><input type="time" id="a-early" data-set="earliest"><label for="a-late">to</label><input type="time" id="a-late" data-set="latest"><select id="a-prefer" data-set="prefer" aria-label="Best time to ride"><option value="any">at any time</option><option value="morning">best in the morning</option><option value="evening">best in the evening</option></select></div><span class="p"></span></li>
     </ul>
     <div id="moved" role="status"></div>
-    <p class="small">What you type as your town, and then its rough position, go to Open-Meteo for the forecast. If you use the AI, it gets these settings but not your town.</p>
+    <p class="small">What you type as your town, and then its rough position, go to Open-Meteo for the forecast. If you use the AI, it gets these settings and the minutes you cycle on each day, but not your town.</p>
   </section>
   <section id="goalband" class="band"><h2>Your goals</h2><p>The goal at the top decides what your hard sessions are.</p>
     <ul id="goals" class="lines"></ul>
@@ -125,7 +125,7 @@
       <details><summary>Not available here</summary><div class="stack small"><p>Strava bans its data in apps that use AI, so it is left out wherever it comes from. Its original ride files are fine.</p><p>Oura only allows its data in AI apps through its own AI connector. You can set your sleep by hand on the Plan page.</p><p>Wahoo doesn’t let apps pass its data on, and an AI chat would. Use a ride folder instead.</p><p>Withings can’t sign in to an app that runs only on your computer.</p></div></details></section>
     <section id="ai"><h2>AI</h2><p>Needed for planning with the AI. Everything else works without it. Pick one, then paste its key.</p>
       <form id="aikey" class="stack"><fieldset class="wide"><legend class="off">AI service</legend><div id="a-list" class="pick-ai"></div></fieldset><p id="a-state" class="small"></p><label><span id="a-label">API key</span><input id="a-key" type="password" autocomplete="off"></label><div class="row"><button class="go">Save</button><button type="button" id="a-off" class="bare">Remove key</button></div></form>
-      <p class="small">When you send a message, your plan, goals, calendar titles, check-in, rides and recent chat go to the AI you picked. Each connected service has its own switch. Prices and limits were checked in December 2026 and can change.</p></section>
+      <p class="small">When you send a message, your plan, goals, riding details, travel, calendar titles, check-in, recovery, training load, rides and recent chat go to the AI you picked. Each connected service has its own switch. Prices and limits were checked in December 2026 and can change.</p></section>
     <section><h2>About you</h2><form id="me" class="stack"><div class="grid"><label>FTP in watts<input id="m-ftp" type="number" min="80" max="500"></label><label>Highest heart rate<input id="m-hr" type="number" min="120" max="230"></label></div>
       <div><label class="tick"><input id="m-power" type="checkbox">I have a power meter</label></div><button class="go">Save</button></form>
       <p>Your town, riding times, travel and indoor riding are on the <a href="#plan">Plan page</a>, under your week.</p></section>

@@ -58,7 +58,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   // Agreeing to share with one company doesn't cover the next.
   const endOldConsent = () => { if (consent().on.length !== shared().length) setConsent([]); };
   // Every service whose data may have shaped the plan as it stands, including through what was kept from it earlier.
-  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...[...s.goals, ...s.events, ...Object.values(s.locks)].map(x => x.from), ...Object.values(s.checks[today()]?.from ?? {}));
+  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...Object.values(s.profile.from ?? {}), ...[...s.goals, ...s.events, ...Object.values(s.locks)].map(x => x.from), ...Object.values(s.checks[today()]?.from ?? {}));
   // Before version 0.4 none of this was marked, so on the first start anything that could be a service's counts as one.
   if (!store.getDoc('origins', 0)) {
     const s = store.state(), all = planOrigins(s), hit = store.rides().find(r => source(r.source) && r.best20 && Math.round(r.best20 * .95) === s.profile.ftp);

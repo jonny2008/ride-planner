@@ -33,10 +33,13 @@ export const allowed = shared => (id, via) => {
 // `from`, and an AI only sees it if it may see all of those. What the rider chose or typed is their own.
 export const mergeOrigins = (...lists) => { const all = lists.flat().filter(Boolean); return [...new Map(all.map(o => [`${o.source} ${o.via ?? ''}`, o])).values()]; };
 
+const AI_SET = { power: false, trainer: false, travel: null, cycleIn: false }; // what else an AI can set in the profile, and its value when unknown
 export function stateFor(state, may) {
   const s = structuredClone(state), hidden = from => from?.some(f => !may(f.source, f.via));
   if (hidden(s.profile.ftpFrom)) s.profile.ftp = null;
   delete s.profile.ftpFrom;
+  for (const [k, from] of Object.entries(s.profile.from ?? {})) if (hidden(from)) s.profile[k] = AI_SET[k];
+  delete s.profile.from;
   for (const k of ['goals', 'events']) s[k] = s[k].filter(x => !hidden(x.from)).map(({ from, ...x }) => x);
   for (const [date, l] of Object.entries(s.locks)) if (hidden(l.from)) delete s.locks[date];
   for (const c of Object.values(s.checks)) { for (const [k, from] of Object.entries(c.from ?? {})) if (hidden(from)) delete c[k]; delete c.from; }
@@ -55,6 +58,7 @@ export function markOrigins(old, next, { origins = [], planned = () => null, ai 
   }
   if (!ai?.length) return next;
   if (next.profile.ftp !== old.profile.ftp) next.profile.ftpFrom = ai;
+  for (const k of Object.keys(AI_SET)) if (next.profile[k] !== old.profile[k]) next.profile.from = { ...next.profile.from, [k]: ai };
   for (const k of ['goals', 'events']) for (const x of next[k]) if (!old[k].some(o => o.id === x.id && same(o, x))) x.from = ai;
   for (const [date, c] of Object.entries(next.checks)) for (const k of ['sleep', 'hrv', 'legs']) if (c[k] !== old.checks[date]?.[k]) c.from = { ...c.from, [k]: ai };
   return next;
