@@ -1,4 +1,4 @@
-# Working on Ride Planner
+# Working on Legroom
 
 Read `README.md` for how the app works and how to run it. `npm test` runs every test.
 

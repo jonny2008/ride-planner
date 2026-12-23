@@ -346,7 +346,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   app.delete('/api/chat', async (req, res) => { store.clearMessages(); await answer(res, monday(req.query.week)); });
 
   app.get('/api/export', (req, res) => {
-    res.set('Content-Disposition', `attachment; filename="ride-planner-${today()}.json"`);
+    res.set('Content-Disposition', `attachment; filename="${NAME.toLowerCase()}-${today()}.json"`);
     res.json({ exported: clock().toISOString(), plan: store.state(), rides: store.rides(), nights: store.nights(), calendars: store.feeds().map(f => ({ name: f.name, ics: f.ics })), chat: store.messages(1e9) });
   });
   app.post('/api/wipe', async (req, res) => { if (req.body?.sure !== true) throw new UserError('Not confirmed.'); for (const s of SOURCES) store.setSecret(s.id, ''); await Promise.allSettled(Object.values(running)); store.wipe(); store.setDoc('origins', 1); res.json({}); });

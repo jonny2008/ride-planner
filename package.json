@@ -26,8 +26,8 @@
     "zod": "^4.6.7"
   },
   "main": "electron/main.js",
-  "author": "Ride Planner",
-  "productName": "Ride Planner",
+  "author": "Legroom",
+  "productName": "Legroom",
   "build": {
     "appId": "app.rideplanner.desktop",
     "asar": true,
@@ -53,7 +53,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Ride-Planner-Setup-${version}.${ext}",
+      "artifactName": "Legroom-Setup-${version}.${ext}",
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },

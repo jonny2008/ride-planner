@@ -36,6 +36,10 @@ jobs:
       - name: Build a pretend next version to update to
         shell: bash
         run: npm run build -- -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next
+      - name: Get the newest released version, to update from
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release download --pattern '*.exe' --dir dist-prev
       - name: Install, open, update and remove it
         run: node scripts/windows-check.mjs
       - name: Keep the screenshots of a trial on a draft release, which installed apps never see
@@ -49,4 +53,4 @@ jobs:
         if: inputs.release
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v$VERSION" dist/Ride-Planner-Setup-"$VERSION".exe dist/Ride-Planner-Setup-"$VERSION".exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Ride Planner $VERSION" --notes "Installed copies pick this up by themselves."
+        run: gh release create "v$VERSION" dist/Legroom-Setup-"$VERSION".exe dist/Legroom-Setup-"$VERSION".exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Legroom $VERSION" --notes "Installed copies pick this up by themselves."
