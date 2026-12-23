@@ -19,7 +19,7 @@ The releases are in this private repository, so the app needs a key that can rea
 
 It is in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux), apart from the app, so updating or uninstalling leaves it alone. Keys for the connected services are stored there unencrypted.
 
-After a planned session the app asks how it went: whether you did it, and how hard it was or what got in the way. The answers stay in that folder, with the plan for that day. Your answers never go to an AI and don't change your plan. **Download my data** includes them.
+After a planned session the app asks how it went: whether you did it, and how hard it was or what got in the way. Save a ride from the guided screen and that question is answered for you. The answers stay in that folder, with the plan for that day. They never go to an AI and don't change your plan. The guided ride itself, with how it felt, counts like any other ride: it adds to your training load and goes with a chat message. **Download my data** includes them.
 
 ## Connect your accounts
 
@@ -32,14 +32,12 @@ All of these are in **Settings**, and all are optional.
 | Service | Reads | Sends | Can an AI use it? | How to connect |
 |---|---|---|---|---|
 | Garmin | Sleep, HRV, rides | | If you switch it on | Personal key |
-| intervals.icu | Rides, except those from Strava or Garmin | Planned sessions, which it can pass to Garmin or Wahoo | If you switch it on, except rides from Wahoo | API key |
+| intervals.icu, if you already use it | Rides, except those from Strava or Garmin | Planned sessions | If you switch it on, except rides from Wahoo | API key |
 | Polar | Sleep, HRV, rides uploaded after connecting | | If you switch it on | Your own client at https://admin.polaraccesslink.com |
 | WHOOP | Sleep, HRV | | Never | Your own app at https://developer.whoop.com |
 | Ride folders | .fit, .tcx and .gpx files from Zwift, Dropbox and so on | | Always, they are your files | Pick a folder |
 
 Terms were checked on 22 December 2026. Left out: **Strava** bans its data in AI apps, **Oura** only allows AI through its own connector, **Wahoo** doesn't let apps pass its data on, and **Withings** can't sign in to an app that runs only on your computer.
-
-To get planned sessions on a Garmin: connect intervals.icu here, connect Garmin in intervals.icu's settings and tick "Upload planned workouts" there, then press **Send my sessions to intervals.icu**. intervals.icu passes on about a week at a time.
 
 - **AI:** needed only for the chat. Pick one of these and paste its key.
 
@@ -61,6 +59,24 @@ For Claude you can also sign in from a terminal instead of pasting a key:
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
+## Take a session with you
+
+Pick a day and press **Send it to a device**. No other account is needed. Choose to follow the session by watts, heart rate or how hard it feels.
+
+| What you have | How the session gets there |
+|---|---|
+| No bike computer, or a gym bike | **Start this session** counts down each part on the computer's screen, with beeps and a voice if you want them. Save the ride at the end |
+| A phone | Copy the steps into a message or note, or download the week for your calendar. Each ride holds its steps |
+| Garmin that shows up as a drive over USB | One press puts this week's and next week's sessions on it, and replaces the ones put there before |
+| Other Garmins, including newer watches | Download the .fit file and copy it into `GARMIN/NewFiles` on the device |
+| Hammerhead Karoo | Upload the .fit file under Workouts at dashboard.hammerhead.io |
+| Zwift, MyWhoosh, ROUVY and other indoor apps | Download the .zwo file |
+| Wahoo, COROS, Suunto, Polar | We found no dependable way to load a file from a computer. Use the screen or a phone for the steps |
+
+These routes were checked in December 2026 from the makers' and other apps' help pages, not on the devices. The .fit files read correctly in Garmin's own software kit. Sending sessions straight to a Garmin account needs Garmin's approval as a business, because personal keys only read.
+
+If you already use intervals.icu, connect it in Settings and it can take your sessions and pass them to a Garmin or Wahoo.
+
 ## What goes where
 
 - The week is built on your computer by fixed rules in `shared/engine.js`. The AI only suggests changes, and nothing changes until you press Apply.
@@ -77,7 +93,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 |---|---|
 | `shared/engine.js` | Planning rules, with no page or network code |
 | `shared/science.js` | What the Science page says about each rule, with its sources. Change it together with the rule |
-| `server/` | Local server and storage. `sessions.js` keeps what was planned and how the rider says it went. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
+| `server/` | Local server and storage. `sessions.js` keeps what was planned and how the rider says it went. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `files.js` and `fit.js` make the downloads, `device.js` writes to a plugged-in Garmin, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
 | `public/` | The page |
 | `electron/` | The Windows app: its window, the process the server runs in, and updates |
 | `scripts/windows-check.mjs` | Installs, opens, updates and removes the app on a GitHub Windows machine |
@@ -85,6 +101,17 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 With Node 22.13 or newer: `npm install`, then `npm start` to use it in a browser or `npm run app` for the window.
 
-To release a version, raise `version` in `package.json` and push to `main`. GitHub then tests it, builds the installer, tries it on a Windows machine and publishes the release, and installed apps pick it up. To try a build first, push to the `windows-check` branch: its screenshots go on a draft release. A build uses about 10 minutes of the free time GitHub gives private repositories.
+To release a version, raise `version` in `package.json`, push it to `main`, then start the **Windows app** workflow on `main` with "release" ticked. GitHub tests it, builds the installer, tries it on a Windows machine and publishes the release, and installed apps pick it up. Start it without "release", from any branch, for a trial: its screenshots go on a draft release.
 
 Your plan, rides and keys live outside this folder, so they never end up in Git.
+
+### Builds and free minutes
+
+Nothing builds on a push or a pull request. GitHub Free includes $12 of build time a month, which it shows as 2,000 minutes of its Linux machines. Each job is rounded up to a whole minute, and the [price depends on the machine](https://docs.github.com/en/billing/reference/actions-minute-multipliers): $0.006 a minute for Linux, $0.010 for Windows and $0.062 for a Mac, read on 23 December 2026.
+
+| Build | Usually takes | Counts as about |
+|---|---|---|
+| Windows trial or release | 5 to 8 minutes | 8 to 14 minutes |
+| iPhone app | 5 to 7 minutes | 53 to 74 minutes |
+
+Both workflows were switched off on 23 December 2026, because most of that month's minutes were gone. Switch one on under Actions before starting it, and only when the [minutes left](https://github.com/settings/billing) cover it. Branches made before that day still build the iPhone app on every push while its workflow is on, so merge `main` into them first.

@@ -1,4 +1,5 @@
 // The web server. It listens only on this computer.
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -12,7 +13,10 @@ import * as folders from './folders.js';
 import * as intervals from './intervals.js';
 import * as oauth from './oauth.js';
 import { estimateFtp, fitness, loadSummary, readRideFile, review, withLoad } from './rides.js';
+import * as device from './device.js';
 import { icsFor, zwoFor } from './files.js';
+import { NAME } from './name.js';
+import { fileName, fitFor } from './fit.js';
 import { PROVIDERS, provider } from './providers.js';
 import * as sessions from './sessions.js';
 import { SOURCES, allowed, markOrigins, mergeOrigins, source, stateFor } from './sources.js';
@@ -33,8 +37,9 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use('/fonts/sans', express.static(path.join(root, 'node_modules/@fontsource-variable/sofia-sans')));
-  app.use('/fonts/condensed', express.static(path.join(root, 'node_modules/@fontsource/sofia-sans-condensed')));
+  for (const f of ['newsreader', 'figtree']) app.use('/fonts/' + f, express.static(path.join(root, 'node_modules/@fontsource-variable', f)));
+  for (const [url, file] of [['/', 'index.html'], ['/index.html', 'index.html'], ['/signed-in.html', 'signed-in.html'], ['/manifest.webmanifest', 'manifest.webmanifest']])
+    app.get(url, (req, res) => { res.set('Content-Type', file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/manifest+json').send(readFileSync(path.join(root, 'public', file), 'utf8').replaceAll('%NAME%', NAME)); });
   app.use(express.static(path.join(root, 'public')));
   app.use(express.json({ limit: '16mb' }));
 
@@ -204,16 +209,27 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p));
     const { days: nights, hrvFrom } = store.nightsSince(E.addDays(today(), -59)), checks = store.state().checks;
     const days = Array.from({ length: 60 }, (_, i) => E.addDays(today(), i - 59)).map(date => ({ date, sleep: checks[date]?.sleep ?? nights[date]?.sleep ?? null, hrv: nights[date]?.ms ?? null }));
-    res.json({ ...fitness(list, today()), days, hrvFrom: source(hrvFrom)?.name ?? null, ftp: { now: p.ftp, estimate: estimateFtp(list, today()) } });
+    const named = e => e && { ...e, by: source(e.from.source)?.name ?? null };
+    res.json({ ...fitness(list, today()), days, hrvFrom: source(hrvFrom)?.name ?? null, sleepFrom: [...new Set(days.filter(d => d.sleep != null && checks[d.date]?.sleep == null).map(d => source(nights[d.date].sleepFrom)?.name))].filter(Boolean), ftp: { now: p.ftp, estimate: named(estimateFtp(list, today())) } });
   });
   app.get('/api/workout/:date', async (req, res) => {
     const d = E.parseDate(req.params.date) && (await see(store.state(), monday(req.params.date))).json.days.find(d => d.date === req.params.date);
     if (!d || !d.segments.length) throw new UserError('There is no session to download on that day.', 404);
+    if (req.query.type === 'fit') return res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${fileName(d)}"` }).send(fitFor(d, E.wayFor(store.state().profile, req.query.by), clock()));
     res.set({ 'Content-Type': 'application/xml', 'Content-Disposition': `attachment; filename="${d.date}-${d.kind}.zwo"` }).send(zwoFor(d));
   });
   app.get('/api/calendar', async (req, res) => {
     const week = monday(req.query.week);
-    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="rides-${week}.ics"` }).send(icsFor((await see(store.state(), week)).json.days, clock()));
+    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="rides-${week}.ics"` }).send(icsFor((await see(store.state(), week)).json.days, clock(), E.wayFor(store.state().profile, req.query.by)));
+  });
+  // A Garmin plugged in by USB gets this week's and next week's sessions put straight on it.
+  app.get('/api/device', async (req, res) => res.json({ devices: (await device.find()).map(d => d.name) }));
+  app.post('/api/device', async (req, res) => {
+    const [to] = await device.find(), state = store.state(), a = E.mondayOf(today()), way = E.wayFor(state.profile, req.body?.by);
+    if (!to) throw new UserError('No Garmin was found. Plug it in, wait until it shows up as a drive, and try again.', 404);
+    const days = (await Promise.all([a, E.addDays(a, 7)].map(w => see(state, w)))).flatMap(v => v.json.days).filter(d => !d.past && !d.fixed && d.steps.length);
+    await device.put(to, days.map(d => [fileName(d), fitFor(d, way, clock())]));
+    res.json({ name: to.name, count: days.length });
   });
   app.delete('/api/rides/:id', (req, res) => { store.removeRide(+req.params.id); res.json(rideList()); });
 

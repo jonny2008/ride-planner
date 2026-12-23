@@ -7,7 +7,7 @@ Read `README.md` for how the app works and how to run it. `npm test` runs every 
 - Ask as little as possible. Make the sensible choice, do the work, and say what you chose.
 - Ask only when a step can't be undone, costs money, shares something outside the project, or changes what the app is for. Put everything into one question.
 - Before pushing a change to connected services, AI requests, stored or exported data, updates, distribution, or wording about data or health, run the `compliance` agent on it. `docs/compliance.md` lists the rules and open gaps. Fix what the change introduces, and add any older gap it finds to the list.
-- Run the tests before pushing. Raise the version in `package.json` for each version handed over, and name it in the commit message. On `main` that also releases it to every installed app, so try riskier changes on the `windows-check` branch first.
+- Run the tests before pushing. Raise the version in `package.json` for each version handed over, and name it in the commit message. Pushing builds nothing. GitHub builds are started by hand and must stay inside the free minutes, so check with `npm test` first and see "Builds and free minutes" in `README.md`.
 
 ## Rules to keep
 

@@ -2,16 +2,18 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<title>Ride Planner</title>
+<title>%NAME%</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f8a8c6">
+<meta name="theme-color" content="#f0f5f2" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#131e1b" media="(prefers-color-scheme:dark)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="session.css">
 </head>
 <body data-view="setup">
 <nav class="band" aria-label="Main">
-  <b>Ride Planner</b>
+  <b><img src="icon.svg" alt="" width="28" height="28">%NAME%</b>
   <div class="row" id="tabs"><a href="#plan">Plan</a><a href="#rides">Rides</a><a href="#trends">Trends</a><a href="#science">Science</a><a href="#settings">Settings</a></div>
   <button id="u-ready" class="go" hidden></button>
 </nav>
@@ -32,16 +34,20 @@
     <div class="row top"><label>Hours you can ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label></div>
     <div><label class="tick"><input id="s-power" type="checkbox">I have a power meter or smart trainer that shows watts</label><label class="tick"><input id="s-trainer" type="checkbox">I can ride indoors</label></div>
     <label id="s-ftpbox">FTP in watts<input id="s-ftp" type="number" min="80" max="500" inputmode="numeric"><small>Leave it empty if you don’t know. Sessions will use effort out of 10.</small></label>
+    <label>Highest heart rate you’ve seen<input id="s-hr" type="number" min="120" max="230" inputmode="numeric"><small>Only if you wear a heart rate monitor. Leave it empty if you don’t know.</small></label>
     <button class="go">Make my week</button>
   </form>
 </main>
 
 <main id="v-plan" hidden>
   <header id="hero" class="band"><div class="hero"><div>
-    <p id="when"></p><h1 id="title"></h1><p id="sub" class="lead"></p>
-    <div id="prof" role="img"></div><dl id="why"></dl></div>
+    <p id="when"></p>
+    <div id="links"><dl id="inputs"></dl><svg id="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="end"><h1 id="title"></h1><p id="sub"></p><div id="prof" role="img"></div><div id="carry" class="row"></div></div></div>
+    <p id="because"></p>
+    <details id="reasons"><summary>All the reasons</summary><dl id="why"></dl></details></div>
     <section class="check" id="check" aria-label="This morning’s check-in">
-      <div class="row gap"><h3>This morning</h3><span id="ready"></span></div>
+      <div class="row gap"><h2>This morning</h2><span id="ready"></span></div>
       <p id="call" class="call" hidden></p>
       <p id="readytext" class="small"></p>
       <div><label class="lab" for="sleep">Sleep: <span id="sleepv"></span></label><input id="sleep" type="range" min="3" max="11" step=".1"></div>
@@ -55,10 +61,9 @@
       <div class="row gap"><h2 id="weekname"></h2><div class="row"><button id="prev" aria-label="Week before">←</button><button id="now">This week</button><button id="next" aria-label="Week after">→</button><button id="undo">Undo</button><button id="toai">Ask the AI</button></div></div>
       <p id="sum"></p>
       <div id="changed" role="status"></div>
-      <div class="axis small" aria-hidden="true"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>
-      <div id="week"></div>
-      <div class="row"><a class="btn" id="ics" href="/api/calendar">Download week for your calendar</a></div>
-      <p class="small">Pick a day to change it, or drag a session onto another day. Grey is your calendar, red is a hard session.</p>
+      <div class="board"><div id="week"></div></div>
+      <div class="row under"><a class="btn" id="ics" href="/api/calendar">Download week for your calendar</a></div>
+      <p class="small">Pick a day to change it, or drag a session onto another day. Strong green is a hard session, soft green is an easier one and grey is your calendar.</p>
     </section>
     <section id="chat" aria-label="Plan with the AI">
       <h2>Plan with the AI</h2>
@@ -117,7 +122,7 @@
     <section id="app" hidden><h2>Updates</h2><p id="u-state"></p>
       <div class="row"><button id="u-check">Check now</button><button id="u-off" class="bare">Remove update key</button></div>
       <form id="ukey" class="stack"><label>Update key<input id="u-key" type="password" autocomplete="off"></label><p class="small">New versions are kept in your private GitHub repository, so the app needs a key that can read it. <a href="https://github.com/settings/personal-access-tokens/new?name=Ride+Planner+updates&amp;target_name=jonny2008&amp;expires_in=365&amp;contents=read" target="_blank" rel="noreferrer">Make one on GitHub</a>: choose Only select repositories, pick ride-planner, and leave Contents on read-only. It lasts a year, then the app asks for a new one. It is stored encrypted on this computer.</p><button class="go">Save key</button></form></section>
-    <section><h2>Your data</h2><p>Everything is stored on this computer. Keys are saved there too, unencrypted, in your own user folder. The download leaves out your keys and calendar links.</p><div class="row"><a class="btn" href="/api/export">Download my data</a><button id="wipe">Delete everything</button></div><div id="wipebox" class="row" hidden><b>This can’t be undone.</b><button id="wipeyes" class="go">Delete it all</button><button id="wipeno">Keep it</button></div></section>
+    <section><h2>Your data</h2><p>Everything is stored on this computer. Keys are saved there too, unencrypted, in your own user folder. The download leaves out your keys and calendar links. Sessions you copy to a device or download stay there until you delete them.</p><div class="row"><a class="btn" href="/api/export">Download my data</a><button id="wipe">Delete everything</button></div><div id="wipebox" class="row" hidden><b>This can’t be undone.</b><button id="wipeyes" class="go">Delete it all</button><button id="wipeno">Keep it</button></div></section>
   </div>
   <p class="small">The recovery score is a simple rule made for this app. It is not a score from Garmin or WHOOP, or medical advice. <a href="#science">What the recommendations are based on</a>. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>.</p>
 </main>

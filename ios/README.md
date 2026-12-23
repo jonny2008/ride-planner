@@ -9,6 +9,7 @@ It runs the same planning, connection and AI-sharing code as the computer versio
 | `core/` | Packs the shared code. `shims/` holds small stand-ins for what a phone doesn't have, and `check.mjs` tests the result |
 | `RidePlanner/Core/` | Runs the packed code and gives it a database, network, keychain and calendar |
 | `RidePlanner/Screens/` | The screens |
+| `RidePlanner/Resources/Fonts/` | Newsreader and Figtree, cut from the `@fontsource-variable` packages to the weights in use, with their licences |
 
 ## What differs from the computer version
 
@@ -20,7 +21,7 @@ It runs the same planning, connection and AI-sharing code as the computer versio
 
 ## Put it on an iPhone
 
-GitHub builds the app on a Mac whenever this code changes (`.github/workflows/iphone.yml`). The newest unsigned `RidePlanner.ipa` is on the draft release "iPhone app, newest build". Apple needs every app to be signed by an account, and there are two ways:
+GitHub builds the app on a Mac when someone starts the **iPhone app** workflow (`.github/workflows/iphone.yml`). One build uses about 70 of the 2,000 free minutes a month, so start it only when you need the app or its pictures. The newest unsigned `RidePlanner.ipa` is on the draft release "iPhone app, newest build". Apple needs every app to be signed by an account, and there are two ways:
 
 | | Free Apple account | Apple Developer Program |
 |---|---|---|
@@ -43,3 +44,5 @@ open ios/RidePlanner.xcodeproj                 # on a Mac, after the line above
 The workflow also runs the app in a simulator with made-up data (`Core/Demo.swift`, left out of the installed app) and keeps pictures of each screen in `pictures.zip`.
 
 The iPhone app has its own version number, in `core/package.json` and in the Xcode project (`MARKETING_VERSION`).
+
+The look follows `DESIGN.md`, and `Screens/Style.swift` holds its colours, type and buttons. The product name is set once, as the display name in the Xcode project.

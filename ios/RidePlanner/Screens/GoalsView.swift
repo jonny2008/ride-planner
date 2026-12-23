@@ -27,20 +27,20 @@ struct GoalsView: View {
     private let phases = ["base": "Base", "build": "Build", "peak": "Peak", "taper": "Taper"]
 
     var body: some View {
-        List {
+        Page {
             if let plan = model.plan {
                 Section {
                     ForEach(plan.goals) { goal in
                         Button { editing = goal } label: {
-                            VStack(alignment: .leading, spacing: 2) { Text(GoalText.name(goal)).fontWeight(.medium); Text(goal.progress).font(.subheadline).foregroundStyle(.secondary) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                            VStack(alignment: .leading, spacing: 2) { Text(GoalText.name(goal)).font(.strong); Text(goal.progress).font(.small).foregroundStyle(Color.mute) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing) { Button("Remove", role: .destructive) { Task { await model.change(Op("remove_goal", ["id": goal.id])) } } }
-                        .swipeActions(edge: .leading) { if goal.id != plan.goals.first?.id { Button("Put first") { Task { await model.change(Op("update_goal", ["id": goal.id, "first": true])) } }.tint(.fitness) } }
+                        .swipeActions(edge: .leading) { if goal.id != plan.goals.first?.id { Button("Put first") { Task { await model.change(Op("update_goal", ["id": goal.id, "first": true])) } }.tint(.hard) } }
                     }
-                    if plan.goals.isEmpty { Text("No goals yet. The plan is using about 5 hours a week.").foregroundStyle(.secondary) }
+                    if plan.goals.isEmpty { Text("No goals yet. The plan is using about 5 hours a week.").foregroundStyle(Color.mute) }
                     Menu("Add a goal", systemImage: "plus") { ForEach(GoalText.types, id: \.id) { type in Button(type.name) { add(type.id, type.start, plan) } } }
-                } footer: { Text("The goal at the top decides what your hard sessions are. Swipe right to put one first.") }
+                } footer: { Footnote("The goal at the top decides what your hard sessions are. Swipe right to put one first.") }
                 if let season = plan.season { seasonSection(season) }
             }
         }
@@ -64,12 +64,12 @@ struct GoalsView: View {
                 Text("You are in the \((phases[now.phase] ?? "").lowercased()) phase\(now.easy ? ", in an easier week" : ""), aiming for about \(GoalText.number(now.hours)) hours.")
             }
             Chart(season.weeks) { week in
-                BarMark(x: .value("Week", Dates.date(week.monday), unit: .weekOfYear), y: .value("Hours", week.hours)).foregroundStyle(week.monday == season.weeks.first?.monday ? Color.hard : week.easy ? Color.busy : Color.ink)
+                BarMark(x: .value("Week", Dates.date(week.monday), unit: .weekOfYear), y: .value("Hours", week.hours)).foregroundStyle(week.monday == season.weeks.first?.monday ? Color.hard : week.easy ? Color.rule : Color.easy)
             }
             .chartYAxisLabel("Hours")
             .frame(height: 160)
             .accessibilityLabel("Planned hours for each week until \(season.name)")
-        } header: { Text("The way to \(season.name)") } footer: { Text("Every fourth week is easier, so tiredness can clear.") }
+        } header: { Heading("The way to \(season.name)") } footer: { Footnote("Every fourth week is easier, so tiredness can clear.") }
     }
 }
 
@@ -84,7 +84,7 @@ private struct GoalEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Page {
                 if goal.type == "ftp" {
                     LabeledContent("Watts") { TextField("Watts", value: $target, format: .number.precision(.fractionLength(0))).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 } else if goal.target != nil {
@@ -97,7 +97,7 @@ private struct GoalEditor: View {
                         Picker("Terrain", selection: $flat) { Text("Hilly").tag(false); Text("Mostly flat").tag(true) }
                     }
                 }
-                if goal.type == "own" { Section {} footer: { Text("The AI reads this. The planning rules can’t use it by themselves.") } }
+                if goal.type == "own" { Section {} footer: { Footnote("The AI reads this. The planning rules can’t use it by themselves.") } }
             }
             .navigationTitle("Goal").navigationBarTitleDisplayMode(.inline)
             .toolbar {

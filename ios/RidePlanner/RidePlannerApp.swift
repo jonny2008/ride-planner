@@ -5,10 +5,13 @@ struct RidePlannerApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var phase
 
+    init() { Fonts.start() }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(model)
+                .font(.text).foregroundStyle(Color.ink).tint(.hard)
                 .task { await model.start() }
                 .onChange(of: phase) { old, new in if new == .active, old != .active { Task { await model.comeBack() } } }
         }
@@ -22,11 +25,11 @@ struct RootView: View {
         @Bindable var model = model
         Group {
             if let text = model.startProblem {
-                ContentUnavailableView("Ride Planner couldn’t start", systemImage: "exclamationmark.triangle", description: Text(text))
+                ContentUnavailableView("\(Product.name) couldn’t start", systemImage: "exclamationmark.triangle", description: Text(text))
             } else if let plan = model.plan {
                 if plan.setup { tabs } else { SetupView() }
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.band)
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.page)
             }
         }
         .alert("That didn’t work", isPresented: Binding(get: { model.problem != nil }, set: { if !$0 { model.problem = nil } })) { Button("OK") {} } message: { Text(model.problem ?? "") }
@@ -50,8 +53,8 @@ private struct NoteBanner: View {
     var body: some View {
         ZStack {
             if let note = model.note {
-                Text(note).font(.subheadline.weight(.semibold)).foregroundStyle(Color(.systemBackground))
-                    .padding(.horizontal, 18).padding(.vertical, 11).background(Color.primary, in: .capsule)
+                Text(note).font(.smallStrong).foregroundStyle(Color.page)
+                    .padding(.horizontal, 18).padding(.vertical, 11).background(Color.ink, in: .rect(cornerRadius: 8))
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .task(id: note) { try? await Task.sleep(for: .seconds(3)); model.note = nil }
                     .accessibilityAddTraits(.isStaticText)

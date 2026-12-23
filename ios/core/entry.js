@@ -6,6 +6,7 @@ import { bringIn } from '../../server/sessions.js';
 import { SOURCES, source } from '../../server/sources.js';
 import { freshState, openStore } from '../../server/store.js';
 import { forgetCalendar } from './shims/calendar.js';
+import { linksOf } from './shims/engine.js';
 
 const store = openStore('planner.db');
 // Keys live in the iPhone's keychain, not in the database.
@@ -16,10 +17,12 @@ store.wipe = () => { wipe(); host.saveSecrets('{}'); };
 
 const app = createApp(store), running = new Map();
 
+app.get('/phone/links', (req, res) => res.json({ links: linksOf(+req.query.ref) }));
+
 // Brings in the file made by "Download my data" on the computer. It holds the plan and rides, and no keys.
 app.post('/phone/import', (req, res) => {
   const { plan, rides, nights } = req.body ?? {}, list = k => Array.isArray(plan?.[k]), object = k => plan?.[k] && typeof plan[k] === 'object' && !Array.isArray(plan[k]);
-  if (plan?.v !== 1 || !list('goals') || !list('events') || !['profile', 'locks', 'marks', 'checks'].every(object)) throw new UserError('That isn’t a Ride Planner data file. On your computer, use Settings, then Download my data.');
+  if (plan?.v !== 1 || !list('goals') || !list('events') || !['profile', 'locks', 'marks', 'checks'].every(object)) throw new UserError('That isn’t a data file from the computer version. On your computer, use Settings, then Download my data.');
   // Files from before version 0.4 have no nights in them and don't say what came from a service. What could have, going by the rides in the file, counts as a service's.
   if (!Array.isArray(nights)) {
     const from = [...new Map((Array.isArray(rides) ? rides : []).filter(r => source(r?.source)).map(r => [r.source + r.via, { source: r.source, ...(r.via ? { via: r.via } : {}) }])).values()], any = SOURCES.map(s => ({ source: s.id }));

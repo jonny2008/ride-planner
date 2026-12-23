@@ -113,7 +113,7 @@ export function openStore(file) {
     },
     nightsSince(date) {
       const rows = inOrder(q('SELECT * FROM nights WHERE date >= ?').all(date)), one = rows.find(r => r.ms)?.source, out = {}; // each service measures HRV its own way, so a chart uses only one
-      for (const r of rows) { const o = out[r.date] ??= { sleep: null, ms: null }; o.sleep ??= r.sleep; if (r.source === one) o.ms = r.ms; }
+      for (const r of rows) { const o = out[r.date] ??= { sleep: null, ms: null }; if (o.sleep == null && r.sleep != null) { o.sleep = r.sleep; o.sleepFrom = r.source; } if (r.source === one) o.ms = r.ms; }
       return { days: out, hrvFrom: one ?? null };
     },
     nights: () => q('SELECT * FROM nights ORDER BY date').all(),

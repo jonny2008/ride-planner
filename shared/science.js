@@ -103,6 +103,13 @@ export const TOPICS = [
     sources: [doi('Borszcz and others', 2018, 'FTP from 20 and 60 minute tests', '10.1055/s-0044-101546')],
   },
   {
+    id: 'targets', title: 'Heart rate and effort targets', level: 'ours', who: null,
+    does: 'Every session can be followed by watts, by heart rate or by how hard it feels. Heart rate targets are a share of the highest heart rate you enter: 62 to 75% for steady riding, 81 to 87% for sweet spot and 86 to 93% for threshold and climbing. Short hard efforts get no heart rate target.',
+    found: null,
+    unsure: 'These follow training zones that coaches commonly use, and we haven’t checked them against studies. They assume your threshold is about 90% of your highest heart rate, and that differs from person to person. Heart rate also takes a minute or two to catch up. If a number and how you feel disagree, trust how you feel.',
+    sources: [],
+  },
+  {
     id: 'calendar', title: 'Calendar, weather and daylight', level: 'ours', who: null,
     does: 'Rides go in free gaps with 30 minutes kept clear on each side of a commitment. Rain, ice and darkness move rides indoors if you have a trainer. Missed rides aren’t all squeezed into the days left.',
     found: null,
