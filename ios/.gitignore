@@ -3,3 +3,5 @@ RidePlanner/Resources/core.js
 build/
 *.ipa
 xcuserdata/
+shots/
+*.log
