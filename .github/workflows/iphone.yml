@@ -40,7 +40,7 @@ jobs:
             for i in $(seq 60); do grep -q "DEMO ready" shots/$2.log 2> /dev/null && break; sleep 1; done
             sleep 3; xcrun simctl io $PHONE screenshot shots/$2.png > /dev/null 2>&1
           }
-          picture setup warm-up; for S in setup today week day coach chat rides settings; do picture $S $S; done
+          picture setup warm-up; for S in setup today week day coach chat rides settings science topic; do picture $S $S; done
           xcrun simctl ui $PHONE appearance dark; picture today today-dark; picture week week-dark
           for F in shots/*.log; do echo "::notice title=$(basename $F .log)::$(grep -a DEMO $F | tr -d '\r' | tr '\n' ';' | cut -c1-900)"; done
           [ -z "$FAILED" ] && ! grep -q "DEMO.*FAIL" shots/*.log && grep -q "DEMO keychain ok" shots/today.log && grep -q "DEMO calendar ok" shots/today.log

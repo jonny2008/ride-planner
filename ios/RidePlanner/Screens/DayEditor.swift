@@ -17,7 +17,8 @@ struct DayEditor: View {
                     commitments(day, open: day.date >= plan.today)
                     Section("Why this") {
                         ForEach(Array(day.reasons.enumerated()), id: \.offset) { _, reason in
-                            VStack(alignment: .leading, spacing: 2) { Text(reason[0]).font(.subheadline.weight(.bold)).foregroundStyle(reason[0] == "Clash" ? Color.hard : .primary); Text(reason[1]).font(.subheadline).foregroundStyle(.secondary) }
+                            let words = VStack(alignment: .leading, spacing: 2) { Text(reason[0]).font(.subheadline.weight(.bold)).foregroundStyle(reason[0] == "Clash" ? Color.hard : .primary); Text(reason[1]).font(.subheadline).foregroundStyle(.secondary) }
+                            if reason.count > 2 { NavigationLink { TopicView(id: reason[2]) } label: { words }.accessibilityHint("Shows the science behind this") } else { words }
                         }
                     }
                 }

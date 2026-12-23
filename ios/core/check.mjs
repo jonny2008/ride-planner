@@ -163,6 +163,16 @@ test('what came from a service stays marked when a file is brought in, and unmar
   for (const s of ['287', '4.3', 'Secret goal']) assert.ok(own.includes(s), s);
 });
 
+test('the Science page has everything the phone shows, and each reason’s link leads to a topic', async () => {
+  const p = phone(); await p.setup();
+  const s = await p.call('GET', '/api/science'), ids = s.topics.map(t => t.id);
+  assert.deepEqual(Object.keys(s.levels).sort(), ['good', 'ours', 'some', 'weak']);
+  for (const t of s.topics) { assert.ok(t.title && t.does && t.unsure && s.levels[t.level], t.id); for (const x of t.sources) assert.ok(x.authors && Number.isInteger(x.year) && x.about && URL.canParse(x.url) && typeof x.full === 'boolean', t.id); }
+  for (const id of ['recovery', 'load', 'ftp', 'hard']) assert.ok(ids.includes(id), id);
+  const links = (await p.call('GET', '/api/view')).days.flatMap(d => d.reasons).flatMap(r => r.slice(2));
+  assert.ok(links.length); for (const id of links) assert.ok(ids.includes(id), id);
+});
+
 test('a ride file is read from its bytes', async () => {
   const start = Date.parse(E.addDays(today, -2) + 'T10:00:00Z');
   const pts = Array.from({ length: 700 }, (_, i) => `<trkpt lat="51.${String(5e4 + i * 5).padStart(6, '0')}" lon="0"><time>${new Date(start + i * 1000).toISOString()}</time><extensions><power>200</power></extensions></trkpt>`).join('');

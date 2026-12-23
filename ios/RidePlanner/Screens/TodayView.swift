@@ -4,6 +4,9 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var showSettings = false
     @State private var editing: String?
+    #if DEBUG
+    @State private var picturing = false
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -34,7 +37,8 @@ struct TodayView: View {
             // This screen is always about today, whichever week was open before.
             .task(id: model.tab) { if model.tab == .today, model.plan?.thisWeek == false { await model.load() } }
             #if DEBUG
-            .onAppear { if Demo.screen == "settings" { showSettings = true }; if Demo.screen == "day" { editing = model.plan?.days.first { $0.start != nil }?.date } }
+            .sheet(isPresented: $picturing) { NavigationStack { if Demo.screen == "topic" { TopicView(id: "hard") } else { ScienceView() } } }
+            .onAppear { if ["science", "topic"].contains(Demo.screen) { picturing = true }; if Demo.screen == "settings" { showSettings = true }; if Demo.screen == "day" { editing = model.plan?.days.first { $0.start != nil }?.date } }
             #endif
         }
     }
@@ -103,6 +107,7 @@ private struct CheckInCard: View {
             if let verdict {
                 VStack(alignment: .leading, spacing: 2) { Text(verdict.title).fontWeight(.bold); Text(verdict.text).foregroundStyle(.secondary) }
             }
+            if check.score != nil { ScienceLink(title: "How recovery is worked out", topic: "recovery") }
             if check.score == nil { Text("How do you feel? Set any of these and today’s ride adjusts.").foregroundStyle(.secondary) }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -140,6 +145,11 @@ private struct CheckInCard: View {
     }
 }
 
+private struct ScienceLink: View {
+    let title: String, topic: String
+    var body: some View { NavigationLink(title) { TopicView(id: topic) }.font(.subheadline.weight(.medium)).padding(.vertical, 6).contentShape(.rect) }
+}
+
 struct ReasonsCard: View {
     let day: Day
     var body: some View {
@@ -147,10 +157,14 @@ struct ReasonsCard: View {
             Text("Why this").font(.heading)
             ForEach(Array(day.reasons.enumerated()), id: \.offset) { _, reason in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(reason[0]).font(.subheadline.weight(.bold)).foregroundStyle(reason[0] == "Clash" ? Color.hard : .primary)
-                    Text(reason[1]).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(reason[0]).font(.subheadline.weight(.bold)).foregroundStyle(reason[0] == "Clash" ? Color.hard : .primary)
+                        Text(reason[1]).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    // The third part, where there is one, names the topic behind the reason.
+                    if reason.count > 2 { ScienceLink(title: "The science", topic: reason[2]).accessibilityLabel("The science behind \(reason[0].lowercased())") }
                 }
-                .accessibilityElement(children: .combine)
             }
         }
     }
