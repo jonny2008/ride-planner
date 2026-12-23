@@ -19,7 +19,7 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
     monday, dates, today: at < 0 ? -1 : at > 6 ? 7 : at, now: now.getHours() * 60 + now.getMinutes(),
     check: Object.values(merged).some(v => v != null) ? merged : null, load: load.state,
     longest: Math.max(0, ...rides.filter(r => r.bike && r.date >= E.addDays(today, -30)).map(r => r.min)) || null,
-    profile: p, goals: state.goals, locks: state.locks, skips: state.skips,
+    profile: p, silent: p.lat != null && !forecast, goals: state.goals, locks: state.locks, skips: state.skips,
     days: dates.map(date => {
       const all = [
         ...linked[date].map(e => ({ ...e, ...state.marks[e.id], date, away: state.away?.[E.titleKey(e.title)] ?? !!e.away })),

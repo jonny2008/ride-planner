@@ -1,6 +1,6 @@
 {
   "name": "ride-planner",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "description": "Plans a cyclist's week around recovery, calendar, weather and goals, with an AI planning partner.",
   "type": "module",
@@ -27,8 +27,8 @@
     "zod": "^4.6.7"
   },
   "main": "electron/main.js",
-  "author": "Legroom",
-  "productName": "Legroom",
+  "author": "LegRoom",
+  "productName": "LegRoom",
   "build": {
     "appId": "app.rideplanner.desktop",
     "asar": true,
@@ -54,7 +54,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Legroom-Setup-${version}.${ext}",
+      "artifactName": "LegRoom-Setup-${version}.${ext}",
       "createDesktopShortcut": true,
       "deleteAppDataOnUninstall": false
     },

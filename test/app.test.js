@@ -471,7 +471,8 @@ test('the desktop app keeps what earlier versions saved, won’t share its port 
     assert.equal((await (await fetch(at + '/api/view')).json()).profile.ftp, 243);
     assert.equal((await fetch(at + '/connect/polar?error=access_denied', { redirect: 'manual' })).headers.get('location'), '/signed-in.html');
     assert.equal((await fetch(at + '/signed-in.html')).status, 200);
-    for (const page of ['/', '/signed-in.html', '/manifest.webmanifest']) { const text = await (await fetch(at + page)).text(); assert.ok(text.includes(NAME), page); assert.ok(!text.includes('%NAME%'), page); }
+    for (const page of ['/', '/signed-in.html', '/manifest.webmanifest']) { const text = await (await fetch(at + page)).text(); assert.ok(text.includes(NAME), page); assert.ok(!/%(NAME|LOGO)%/.test(text), page); }
+    assert.match(await (await fetch(at + '/')).text(), /<strong>Leg<\/strong>Room/);
     for (const font of ['newsreader/opsz.css', 'figtree/index.css', 'newsreader/LICENSE', 'figtree/LICENSE']) assert.equal((await fetch(`${at}/fonts/${font}`)).status, 200, font);
     await assert.rejects(start({ port: run.port, background: false }), { code: 'EADDRINUSE' });
     run.stop();
@@ -529,10 +530,10 @@ test('sessions go straight onto a plugged-in Garmin, and nothing else on it is t
     writeFileSync(path.join(G, 'Workouts', 'Mine.fit'), 'x'); for (const n of ['RidePlanner-20270112.fit', 'Legroom-20270113.fit']) writeFileSync(path.join(G, 'Workouts', n), 'x');
     assert.deepEqual((await call('device')).devices, ['Garmin Edge 530']);
     const r = await call('device', { by: 'hr' }), put = readdirSync(path.join(G, 'NewFiles'));
-    assert.ok(r.count > 3); assert.equal(put.length, r.count); assert.ok(put.every(n => /^Legroom-2027\d{4}\.fit$/.test(n))); assert.deepEqual(readdirSync(path.join(G, 'Workouts')), ['Mine.fit']);
+    assert.ok(r.count > 3); assert.equal(put.length, r.count); assert.ok(put.every(n => /^LegRoom-2027\d{4}\.fit$/.test(n))); assert.deepEqual(readdirSync(path.join(G, 'Workouts')), ['Mine.fit']);
   } finally { delete process.env.RIDE_PLANNER_DRIVES; for (const d of [root, other]) rmSync(d, { recursive: true }); }
   const v = await call('view'), d = v.days.find(x => x.steps.length); assert.deepEqual(v.ways, ['hr', 'effort']);
-  const f = await fetch(`${base}/api/workout/${d.date}?type=fit&by=power`); assert.match(f.headers.get('content-disposition'), /Legroom-\d{8}\.fit/); assert.equal(Buffer.from(await f.arrayBuffer()).toString('latin1', 8, 12), '.FIT');
+  const f = await fetch(`${base}/api/workout/${d.date}?type=fit&by=power`); assert.match(f.headers.get('content-disposition'), /LegRoom-\d{8}\.fit/); assert.equal(Buffer.from(await f.arrayBuffer()).toString('latin1', 8, 12), '.FIT');
   assert.match((await (await fetch(base + '/api/calendar')).text()).replace(/\r\n /g, ''), /DESCRIPTION:.*Warm up.*bpm/);
 });
 test('the guided session knows where it is', () => {

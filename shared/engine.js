@@ -446,7 +446,7 @@ export function around(week, P) {
   for (const d of known) { const o = skyOver(week, d.i); if (o) (bad[o.kind] ??= []).push(DAYS[d.i]); }
   const legs = D.flatMap(d => d.trips ?? []), cycled = D.reduce((a, d) => a + (d.commute ?? 0), 0), left = D.filter(d => d.trips?.some(l => l.bad)).length;
   return {
-    town: p.lat == null ? 'Adds the weather and your own daylight hours' : !known.length ? 'There is no forecast for these days' : Object.entries(bad).map(([k, d]) => `${SKY[k]} on ${list(d)}`).join('. ') || 'Nothing in the forecast gets in the way',
+    town: p.lat == null ? 'Adds the weather and your own daylight hours' : !known.length ? (week.silent ? 'The weather service isn’t answering. Your plan carries on without it' : 'There is no forecast for these days') : Object.entries(bad).map(([k, d]) => `${SKY[k]} on ${list(d)}`).join('. ') || 'Nothing in the forecast gets in the way',
     outside: `${count(open.length - inside, 'session')} outdoors`,
     indoors: p.trainer ? `${count(inside, 'session')} indoors` : 'Bad weather can move or drop a session',
     travel: !p.travel ? 'Keeps your travel time free' : !legs.length ? 'Nothing here is marked as away from home yet. Pick a day in your week to mark it' : p.cycleIn ? `${dur(cycled)} of riding there and back${left ? `, leaving out ${count(left, 'day')} with bad weather` : ''}` : `Travel is kept free on ${count(D.filter(d => d.trips).length, 'day')}`,

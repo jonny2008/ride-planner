@@ -1,13 +1,13 @@
-# Legroom
+# LegRoom
 
 Plans your cycling week around your calendar, recovery, weather and goals. It is a Windows app, and everything it knows stays on your own computer.
 
 ## Install it on Windows
 
-1. Open **Legroom-Setup** from the newest [release](https://github.com/jonny2008/ride-planner/releases/latest). It installs for you only, needs no administrator, and puts Legroom on the desktop and in the Start menu.
+1. Open **LegRoom-Setup** from the newest [release](https://github.com/jonny2008/ride-planner/releases/latest). It installs for you only, needs no administrator, and puts LegRoom on the desktop and in the Start menu.
 2. Windows may say it "protected your PC", because the installer isn't signed. Choose **More info**, then **Run anyway** if you are happy to. If Smart App Control is on, Windows may block unsigned apps altogether.
 
-The app was called Ride Planner up to version 0.7.0. Install Legroom over it, or let it update: Legroom takes its place, and your plan, settings and keys carry over. If Ride Planner was pinned to the taskbar, pin Legroom again.
+The app was called Ride Planner up to version 0.7.0. Install LegRoom over it, or let it update: LegRoom takes its place, and your plan, settings and keys carry over. If Ride Planner was pinned to the taskbar, pin LegRoom again.
 
 If you used the oldest version, with the black window, close that window first. You can then delete its folder.
 

@@ -29,7 +29,7 @@ const setup = readdirSync('dist-prev').find(f => /-Setup-.*\.exe$/.test(f));
 execFileSync(path.resolve('dist-prev', setup), ['/S'], { stdio: 'inherit' });
 // Up to 0.7.0 the app was called Ride Planner. Its folder keeps that name, so an update has to replace it there, not sit beside it.
 const folder = path.join(process.env.LOCALAPPDATA, 'Programs', 'ride-planner'), menus = ['Desktop', 'Programs'].map(f => powershell(`[Environment]::GetFolderPath('${f}')`));
-const apps = () => readdirSync(folder).filter(f => /\.exe$/.test(f) && !/^Uninstall /.test(f)), links = dir => readdirSync(dir).filter(f => /^(Ride Planner|Legroom)\.lnk$/.test(f) || f === `${NAME}.lnk`);
+const apps = () => readdirSync(folder).filter(f => /\.exe$/.test(f) && !/^Uninstall /.test(f)), links = dir => readdirSync(dir).filter(f => /^(Ride Planner|LegRoom)\.lnk$/i.test(f) || f === `${NAME}.lnk`);
 let exe = path.join(folder, await until('the installed app', () => apps()[0]));
 const version = () => existsSync(exe) ? powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`) : ''; // missing for a moment during an update
 const first = version();

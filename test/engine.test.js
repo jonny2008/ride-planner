@@ -209,6 +209,8 @@ test('cycling there counts towards the week, and not in bad weather', () => {
   const a = commuter(), b = commuter({ cycleIn: true }), A = E.plan(a), B = E.plan(b);
   assert.equal(B.days[2].commute, 120, 'home for three hours in between'); assert.ok(all(B) < all(A)); assert.equal(B.days[3].commute, undefined, 'it rains that day');
   assert.ok(E.around(b, B).travel.includes('leaving out 1 day'));
+  const quiet = silent => E.around({ ...b, silent, profile: { ...b.profile, lat: 53.8, lon: -1.5 }, days: b.days.map(d => ({ ...d, forecast: false })) }, B).town;
+  assert.match(quiet(true), /isn’t answering/); assert.match(quiet(false), /no forecast/); // a refusal isn't the same as days too far ahead
 });
 test('a recorded ride to work doesn’t replace the day’s session', () => {
   const w = commuter({ cycleIn: true }, { now: 600 }); w.days[1].done = [{ min: 31, bike: true, hard: false }];

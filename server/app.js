@@ -15,7 +15,7 @@ import * as oauth from './oauth.js';
 import { estimateFtp, fitness, loadSummary, readRideFile, review, withLoad } from './rides.js';
 import * as device from './device.js';
 import { icsFor, zwoFor } from './files.js';
-import { NAME } from './name.js';
+import { LOGO, NAME } from './name.js';
 import { fileName, fitFor } from './fit.js';
 import { PROVIDERS, provider } from './providers.js';
 import { SOURCES, allowed, markOrigins, mergeOrigins, source, stateFor } from './sources.js';
@@ -38,7 +38,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   });
   for (const f of ['newsreader', 'figtree']) app.use('/fonts/' + f, express.static(path.join(root, 'node_modules/@fontsource-variable', f)));
   for (const [url, file] of [['/', 'index.html'], ['/index.html', 'index.html'], ['/signed-in.html', 'signed-in.html'], ['/manifest.webmanifest', 'manifest.webmanifest']])
-    app.get(url, (req, res) => { res.set('Content-Type', file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/manifest+json').send(readFileSync(path.join(root, 'public', file), 'utf8').replaceAll('%NAME%', NAME)); });
+    app.get(url, (req, res) => { res.set('Content-Type', file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/manifest+json').send(readFileSync(path.join(root, 'public', file), 'utf8').replaceAll('%NAME%', NAME).replaceAll('%LOGO%', LOGO)); });
   app.use(express.static(path.join(root, 'public')));
   app.use(express.json({ limit: '16mb' }));
 

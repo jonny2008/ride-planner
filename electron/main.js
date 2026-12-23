@@ -30,7 +30,7 @@ async function startServer() {
   for (;;) {
     try { return await launch(PORT); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; }
     const page = await fetch(`http://127.0.0.1:${PORT}/`, { signal: AbortSignal.timeout(3000) }).then(r => r.text(), () => '');
-    if (!page.includes('<title>Ride Planner</title>') && !page.includes(`<title>${NAME}</title>`)) return launch(0); // another program has that port
+    if (!['Ride Planner', NAME].some(n => page.toLowerCase().includes(`<title>${n.toLowerCase()}</title>`))) return launch(0); // another program has that port
     const { response } = await dialog.showMessageBox({ type: 'info', title: NAME, message: `An older version of ${NAME} is still running`, detail: 'Close its black window, then choose Try again. Your plan and settings carry over.', buttons: ['Try again', 'Quit'], cancelId: 1 });
     if (response === 1) return null;
   }

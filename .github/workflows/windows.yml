@@ -53,4 +53,4 @@ jobs:
         if: inputs.release
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "v$VERSION" dist/Legroom-Setup-"$VERSION".exe dist/Legroom-Setup-"$VERSION".exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Legroom $VERSION" --notes "Installed copies pick this up by themselves."
+        run: gh release create "v$VERSION" dist/LegRoom-Setup-"$VERSION".exe dist/LegRoom-Setup-"$VERSION".exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "LegRoom $VERSION" --notes "Installed copies pick this up by themselves."

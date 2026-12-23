@@ -3,3 +3,4 @@
 import pkg from '../package.json' with { type: 'json' };
 
 export const NAME = pkg.productName, FILE = NAME.replaceAll(' ', ''); // FILE starts the names of workout files
+export const LOGO = NAME.replace(/^Leg/, '<strong>$&</strong>'); // a bold Leg and a lighter Room, so nobody reads Le Groom. See DESIGN.md

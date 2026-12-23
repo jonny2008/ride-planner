@@ -1,6 +1,6 @@
 # Compliance register
 
-What Legroom (Ride Planner until 0.7.0) has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5, 6 and 11 closed in 0.4.0 and gap 12 in 0.8.0. Gap 13, the website's "no cookies" words, closed the same day after a check of the live site. This is a careful reading of published rules, not legal advice.
+What LegRoom (Ride Planner until 0.7.0) has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5, 6 and 11 closed in 0.4.0 and gap 12 in 0.8.0. Gap 13, the website's "no cookies" words, closed the same day after a check of the live site. This is a careful reading of published rules, not legal advice.
 
 Update this file when a gap closes, a service is added or terms change. `.claude/agents/compliance.md` checks changes against it.
 
@@ -19,7 +19,7 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 | 17 | The iPhone privacy manifest says no data is collected. Whether an AI reached with the rider's own key counts isn't settled | `ios/RidePlanner/Resources/PrivacyInfo.xcprivacy` | App Store |
 | 18 | `server/fit.js` writes .fit files from Garmin's public description of the format, without its software kit. Its [licence](https://developer.garmin.com/fit/download) was read only in part, and whether it covers our own writer isn't settled | `server/fit.js` | Public or paid release |
 | 19 | WHOOP's terms limit passing on its data or anything made from it without the owner's say. They don't mention a rider exporting their own plan, which WHOOP may have shaped | Session downloads | WHOOP users other than Johnny |
-| 21 | The name Legroom has only had a first look: one UK trade mark, for footwear, whose classes weren't confirmed, and an unrelated "Leg Room" app under Health & Fitness in the App Store. EU and US registers, Google Play and the Microsoft Store are unchecked | App name | Public or paid release |
+| 21 | The name LegRoom has only had a first look: one UK trade mark, for footwear, whose classes weren't confirmed, and an unrelated "Leg Room" app under Health & Fitness in the App Store. EU and US registers, Google Play and the Microsoft Store are unchecked | App name | Public or paid release |
 | 22 | Both apps say a chat message sends calendar titles, but each event's date, times and whether it is draining go too. The iPhone app also doesn't mention travel to work or university, which goes once the AI has set it. The website and README now say both | `public/index.html`, iPhone `SettingsView.swift` and `CoachView.swift` | Testers |
 
 ## What changes with the audience
