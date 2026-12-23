@@ -152,13 +152,22 @@ summary::after{content:"+";font:400 30px/1 var(--serif)}
 details p{margin:0 0 22px;color:var(--mute)}
 footer h2{max-width:20ch}
 footer p{margin:16px 0 24px;color:var(--mute)}
-footer .legal{margin:56px 0 0;max-width:78ch}
+footer .legal{margin:16px 0 0;max-width:78ch}
+footer .btn+.legal{margin-top:56px}
+.legal a{display:inline-block;padding:10px 0;margin-right:24px}
+
+/* Privacy and missing pages */
+.words{max-width:calc(68ch + 2*var(--gutter))}
+.words h2{font-size:27px;margin:40px 0 10px}
+.words p+p,.words ul{margin-top:12px}
+.words li{padding-left:18px;text-indent:-18px;margin-top:8px}
+.words li::before{content:"";display:inline-block;width:6px;height:6px;margin-right:12px;border-radius:50%;background:var(--ink);vertical-align:middle}
 
 @media(min-width:820px){
   #morning .split{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
   .pair{align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
   .ask{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
-  .screens{grid-template-columns:1.684fr .46fr .46fr;gap:28px}
+  .screens{grid-template-columns:1.684fr .4924fr .4924fr;gap:28px}
   .screens figure:first-child{grid-column:auto}
   .rules div{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
   .facts{grid-template-columns:repeat(2,minmax(0,1fr))}

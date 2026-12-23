@@ -29,8 +29,8 @@ test('a whole blocked week still gives a plan, and blocking never covers a commi
 });
 
 test('the page has every file it names and loads nothing from outside', () => {
-  const html = read('index.html'), css = read('style.css');
-  const files = [...html.matchAll(/(?:src|srcset|href)="([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map(m => m[1]);
+  const html = read('index.html').replace(/<link rel="canonical"[^>]+>/, ''), css = read('style.css');
+  const files = [...html.matchAll(/(?:src|srcset|href)="(?!mailto:)([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map(m => m[1]);
   assert.ok(files.length >= 6);
   for (const f of files) { assert.doesNotMatch(f, /^(https?:)?\/\//); assert.ok(existsSync(path.join(out, f)), f); }
   for (const f of ['site.js', 'sample.js', 'engine.js']) assert.doesNotMatch(read(f), /fetch\(|https?:\/\/|document\.cookie|localStorage/, f);
@@ -39,7 +39,7 @@ test('the page has every file it names and loads nothing from outside', () => {
 
 test('the product name is set in one place', () => {
   assert.ok(read('index.html').includes(`<title>${NAME}`));
-  assert.doesNotMatch(read('index.html'), /%NAME%/);
+  for (const f of ['index.html', 'privacy.html', '404.html']) assert.doesNotMatch(read(f), /%[A-Z]+%|undefined/, f);
   assert.ok(!readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').includes(NAME));
 });
 
@@ -54,4 +54,11 @@ test('the ratings on the page match the Science page', () => {
   const shown = [...read('index.html').matchAll(/<dt>([^<]+)<\/dt><dd><b>([^<]+)<\/b>/g)];
   assert.deepEqual(shown.map(m => m[2]), Object.values(LEVELS).map(l => l[0]));
   for (const [, title, level] of shown) assert.equal(LEVELS[TOPICS.find(t => t.title === title).level][0], level, title);
+});
+
+test('the site is ready for a public host', () => {
+  assert.match(read('_headers'), /default-src 'none'; script-src 'self'/);
+  assert.match(read('_headers'), /no-transform/);
+  assert.match(read('index.html'), /href="privacy\.html"/);
+  for (const f of ['index.html', 'privacy.html', '404.html']) assert.doesNotMatch(read(f), / style="|<script>|<style/, f); // the policy in _headers would block these
 });

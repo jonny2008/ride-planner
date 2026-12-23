@@ -7,7 +7,10 @@ npm install
 node site/build.mjs
 ```
 
-That fills `site/dist`, which works on any static host. It isn't online, and putting it online needs the owner's yes.
+That fills `site/dist`. On 23 December 2026 the owner asked for it to go onto legroom.me, on Cloudflare Pages, uploaded by hand so it uses no GitHub build minutes. A new version goes live only when the owner uploads it: zip what is inside `site/dist`, then choose Create a new deployment in the project.
+
+- `_headers` stops outside scripts and Cloudflare's own analytics. It can't stop cookies: keep Bot Fight Mode, Under Attack mode, challenge rules, Web Analytics and Network Error Logging off in Cloudflare, or the "no cookies" words stop being true. Change `privacy.html` if the host, the contact address or the analytics change.
+- The web address, contact address and owner's name are at the top of `build.mjs`. Never put a personal email address there.
 
 - `sample.js` is a made-up rider's week. The build adds the app's own `shared/engine.js`, so the page always shows what the app would really plan.
 - The working name for the alpha is Legroom. Keep "training planner" beside it, because an app with a similar name exists. The name is `NAME` in `build.mjs`, and `%NAME%` in `index.html`.
