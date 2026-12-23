@@ -1,4 +1,4 @@
-# Legroom for iPhone
+# LegRoom for iPhone
 
 A native app (SwiftUI, iOS 17 or later) that plans on the phone itself. The computer doesn't need to be on.
 
