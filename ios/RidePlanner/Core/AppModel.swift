@@ -56,8 +56,12 @@ final class AppModel {
         #if DEBUG
         if Demo.on { let url = URL.temporaryDirectory.appending(path: "demo.db"); try? FileManager.default.removeItem(at: url); return url }
         #endif
-        let folder = URL.applicationSupportDirectory
+        var folder = URL.applicationSupportDirectory.appending(path: "Planner")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // It holds sleep and heart data, which Apple's rules (5.1.3) keep out of iCloud, backups included.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
         return folder.appending(path: "planner.db")
     }
 

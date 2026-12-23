@@ -29,7 +29,7 @@ struct SettingsView: View {
                 Section {
                     Button("Bring my plan from the computer") { importing = true }
                     Button("Delete everything", role: .destructive) { wiping = true }
-                } header: { Text("Your data") } footer: { Text("Your plan and rides are stored on this iPhone, and your keys in its keychain. Bringing a plan over replaces the one here.") }
+                } header: { Text("Your data") } footer: { Text("Your plan and rides are stored on this iPhone, and your keys in its keychain. They are left out of iCloud backups. Bringing a plan over replaces the one here.") }
                 Section {} footer: { Text("The recovery score is a simple rule made for this app. It is not a score from Garmin, or medical advice. Weather by [Open-Meteo.com](https://open-meteo.com/). Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").") }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)

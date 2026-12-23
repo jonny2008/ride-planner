@@ -7,7 +7,7 @@ enum Demo {
     static var screen: String { UserDefaults.standard.string(forKey: "screen") ?? "" }
 
     @MainActor static func fill(_ model: AppModel) async {
-        guard screen != "setup" else { return }
+        guard screen != "setup" else { print("DEMO ready"); return }
         await model.load()
         guard let today = model.plan?.today else { print("DEMO FAIL no plan"); return }
         func busy(_ day: Int, _ title: String, _ from: String, _ to: String, _ draining: Bool = false) -> Op { Op("add_event", ["date": Dates.add(day, to: today), "title": title, "start": from, "end": to, "draining": draining]) }
@@ -20,6 +20,8 @@ enum Demo {
         model.dismissChanged()
         await check(model)
         model.tab = AppTab(rawValue: screen) ?? .today
+        print("DEMO ready")
+        fflush(stdout)
     }
 
     /// The parts that only exist on a real system: keychain, network and planning speed.
