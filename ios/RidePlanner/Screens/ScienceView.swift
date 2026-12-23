@@ -85,5 +85,5 @@ private struct EvidenceLevel: View {
 
 private enum ScienceText {
     static let order = ["good", "some", "weak", "ours"]
-    static let caution = "Most studies are small, and many of the people in them were trained men. Results may differ for you. None of this is medical advice. If you feel unwell, stop and get help."
+    static let caution = "Most studies are small, and many of the people in them were trained men. Results may differ for you. None of this is medical advice."
 }
