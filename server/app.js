@@ -13,8 +13,10 @@ import * as folders from './folders.js';
 import * as intervals from './intervals.js';
 import * as oauth from './oauth.js';
 import { estimateFtp, fitness, loadSummary, readRideFile, review, withLoad } from './rides.js';
+import * as device from './device.js';
 import { icsFor, zwoFor } from './files.js';
 import { NAME } from './name.js';
+import { fileName, fitFor } from './fit.js';
 import { PROVIDERS, provider } from './providers.js';
 import { SOURCES, allowed, markOrigins, mergeOrigins, source, stateFor } from './sources.js';
 import { view } from './week.js';
@@ -202,11 +204,21 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   app.get('/api/workout/:date', async (req, res) => {
     const d = E.parseDate(req.params.date) && (await see(store.state(), monday(req.params.date))).json.days.find(d => d.date === req.params.date);
     if (!d || !d.segments.length) throw new UserError('There is no session to download on that day.', 404);
+    if (req.query.type === 'fit') return res.set({ 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${fileName(d)}"` }).send(fitFor(d, E.wayFor(store.state().profile, req.query.by), clock()));
     res.set({ 'Content-Type': 'application/xml', 'Content-Disposition': `attachment; filename="${d.date}-${d.kind}.zwo"` }).send(zwoFor(d));
   });
   app.get('/api/calendar', async (req, res) => {
     const week = monday(req.query.week);
-    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="rides-${week}.ics"` }).send(icsFor((await see(store.state(), week)).json.days, clock()));
+    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `attachment; filename="rides-${week}.ics"` }).send(icsFor((await see(store.state(), week)).json.days, clock(), E.wayFor(store.state().profile, req.query.by)));
+  });
+  // A Garmin plugged in by USB gets this week's and next week's sessions put straight on it.
+  app.get('/api/device', async (req, res) => res.json({ devices: (await device.find()).map(d => d.name) }));
+  app.post('/api/device', async (req, res) => {
+    const [to] = await device.find(), state = store.state(), a = E.mondayOf(today()), way = E.wayFor(state.profile, req.body?.by);
+    if (!to) throw new UserError('No Garmin was found. Plug it in, wait until it shows up as a drive, and try again.', 404);
+    const days = (await Promise.all([a, E.addDays(a, 7)].map(w => see(state, w)))).flatMap(v => v.json.days).filter(d => !d.past && !d.fixed && d.steps.length);
+    await device.put(to, days.map(d => [fileName(d), fitFor(d, way, clock())]));
+    res.json({ name: to.name, count: days.length });
   });
   app.delete('/api/rides/:id', (req, res) => { store.removeRide(+req.params.id); res.json(rideList()); });
 

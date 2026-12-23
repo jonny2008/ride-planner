@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
 import test, { after, before } from 'node:test';
+import * as E from '../shared/engine.js';
 import { createApp } from '../server/app.js';
 import { applyChanges } from '../server/change.js';
 import { Answer, ask, readAnswer, toChange } from '../server/coach.js';
 import { PROVIDERS, provider } from '../server/providers.js';
 import { eventsFor } from '../server/calendar.js';
 import { readActivities, readHrv, readSleep } from '../server/garmin.js';
+import { find } from '../server/device.js';
 import { icsFor, zwoFor } from '../server/files.js';
+import { fitFor } from '../server/fit.js';
+import FitModule from 'fit-file-parser';
 import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit, readFit, readRideFile, withLoad } from '../server/rides.js';
 import { NAME } from '../server/name.js';
 import { start } from '../server/start.js';
+import { guidedRide } from '../public/session.js';
+import { at, clock, startOf, total } from '../public/session-clock.js';
 import { freshState, openStore } from '../server/store.js';
 import { readForecast } from '../server/weather.js';
 import { buildWeek } from '../server/week.js';
@@ -463,4 +469,49 @@ test('the longest recent ride counts bike rides from the last 30 days, and only 
 });
 test('the Science page has its entries', async () => {
   const r = await call('science'); assert.ok(r.topics.length > 10 && r.levels.ours && r.checked);
+});
+
+const readBack = bytes => new Promise((ok, no) => new (FitModule.default ?? FitModule)({ mode: 'list' }).parse(bytes, (e, d) => e ? no(e) : ok(d)));
+test('.fit workouts: a sound file with a step for each part, followed by watts, heart rate or feel', async () => {
+  const day = p => ({ date: '2027-01-19', kind: 'threshold', steps: E.steps(p, 'threshold', 65) }), rows = b => { // the step rows, read straight from the bytes
+    const out = []; let at = 14; const size = {};
+    while (at < b.length - 2) { const h = b[at]; if (h & 0x40) { const n = b[at + 5]; size[h & 15] = Array.from({ length: n }, (_, i) => [b[at + 6 + i * 3], b[at + 7 + i * 3]]); at += 6 + n * 3; } else { const m = {}; at++; for (const [f, n] of size[h]) { m[f] = b.subarray(at, at + n); at += n; } if (h === 2) out.push(m); } }
+    return out;
+  };
+  const crc = b => b.reduce((c, x) => { c ^= x; for (let i = 0; i < 8; i++) c = c & 1 ? c >>> 1 ^ 0xa001 : c >>> 1; return c; }, 0), text = b => b.toString('latin1').replace(/\0/g, '');
+  const watts = fitFor(day({ power: true, ftp: 240 }), 'power', now), r = rows(watts), d = day({}).steps;
+  assert.equal(crc(watts), 0); assert.equal(watts.readUInt32LE(4), watts.length - 16); assert.equal(r.length, d.length); await readBack(watts);
+  assert.equal(r.reduce((a, x) => a + x[2].readUInt32LE(), 0), 65 * 6e4);
+  assert.deepEqual([r[1][3][0], r[1][5].readUInt32LE(), r[1][6].readUInt32LE()], [4, 1235, 1245]);
+  assert.equal(rows(fitFor(day({ power: true }), 'power', now))[1][5].readUInt32LE(), 97); // no FTP here, so the device uses its own
+  const hr = rows(fitFor(day({ maxHr: 190 }), 'hr', now))[1]; assert.deepEqual([hr[3][0], hr[5].readUInt32LE(), hr[6].readUInt32LE()], [1, 263, 277]);
+  const feel = rows(fitFor(day({}), 'effort', now))[1]; assert.equal(feel[3][0], 2); assert.equal(text(feel[0]), 'Hard 8/10');
+});
+test('sessions go straight onto a plugged-in Garmin, and nothing else on it is touched', async () => {
+  await call('wipe', { sure: true }); await change({ op: 'profile', maxHr: 190 }, { op: 'add_goal', type: 'hours', target: 6 }, { op: 'finish_setup' });
+  const root = mkdtempSync(path.join(tmpdir(), 'drive-')), other = mkdtempSync(path.join(tmpdir(), 'drive-')), G = path.join(root, 'Garmin');
+  mkdirSync(path.join(other, 'Garmin')); process.env.RIDE_PLANNER_DRIVES = [other, path.join(root, 'none'), root].join(path.delimiter);
+  try {
+    assert.deepEqual(await find(), []); assert.equal((await call('device', {})).status, 404); // a folder with the name isn't enough
+    for (const n of ['NewFiles', 'Workouts']) mkdirSync(path.join(G, n), { recursive: true });
+    writeFileSync(path.join(G, 'GarminDevice.xml'), '<Device><Model><Description>Edge 530</Description></Model></Device>');
+    writeFileSync(path.join(G, 'Workouts', 'Mine.fit'), 'x'); writeFileSync(path.join(G, 'Workouts', 'RidePlanner-20270112.fit'), 'x');
+    assert.deepEqual((await call('device')).devices, ['Garmin Edge 530']);
+    const r = await call('device', { by: 'hr' }), put = readdirSync(path.join(G, 'NewFiles'));
+    assert.ok(r.count > 3); assert.equal(put.length, r.count); assert.ok(put.every(n => /^RidePlanner-2027\d{4}\.fit$/.test(n))); assert.deepEqual(readdirSync(path.join(G, 'Workouts')), ['Mine.fit']);
+  } finally { delete process.env.RIDE_PLANNER_DRIVES; for (const d of [root, other]) rmSync(d, { recursive: true }); }
+  const v = await call('view'), d = v.days.find(x => x.steps.length); assert.deepEqual(v.ways, ['hr', 'effort']);
+  const f = await fetch(`${base}/api/workout/${d.date}?type=fit&by=power`); assert.match(f.headers.get('content-disposition'), /RidePlanner-\d{8}\.fit/); assert.equal(Buffer.from(await f.arrayBuffer()).toString('latin1', 8, 12), '.FIT');
+  assert.match((await (await fetch(base + '/api/calendar')).text()).replace(/\r\n /g, ''), /DESCRIPTION:.*Warm up.*bpm/);
+});
+test('the guided session knows where it is', () => {
+  const list = E.steps({}, 'vo2', 55), end = total(list); assert.equal(end, 3300);
+  assert.deepEqual(at(list, 0), { i: 0, left: list[0].min * 60, through: 0, done: false }); assert.equal(at(list, startOf(list, 3)).i, 3); assert.equal(at(list, startOf(list, 3) - 1).i, 2); assert.equal(at(list, end).done, true);
+  assert.deepEqual([clock(59.2), clock(600), clock(3661)], ['1:00', '10:00', '1:01:01']);
+});
+
+test('a ride saved from the guided session tells an AI nothing about a plan it may not see', () => {
+  assert.deepEqual(guidedRide, { name: 'Guided ride' });
+  const page = readFileSync(new URL('../public/session.js', import.meta.url), 'utf8'), body = /api\('rides', \{ body: \{([^;]*?)\} \}\)/.exec(page)[1];
+  assert.doesNotMatch(body, /day\./); assert.doesNotMatch(/name="felt"[^>]*>/.exec(page)[0], /checked/);
 });

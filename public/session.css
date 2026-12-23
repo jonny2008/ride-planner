@@ -1,0 +1,21 @@
+/* The "take it with you" panel and the guided session. Colours, fonts and heading weights come from style.css. */
+dialog{color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:24px}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+#take{width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 64px);overflow-y:auto;overscroll-behavior:contain}
+#take .gap{width:100%;flex-wrap:nowrap}#t-note{width:100%;padding:10px 14px;background:var(--pale);border-radius:8px}#t-note:empty{display:none}#take .stack{justify-items:start}#take fieldset{width:100%}#take input:disabled+span{color:var(--mute);opacity:.6}#take input:disabled{cursor:default}
+#take details{margin:0;border-top:1.5px solid var(--line)}#take details:last-child{border-bottom:1.5px solid var(--line)}#take details>div{padding:0 0 18px}
+.steps{list-style:none;margin:0;padding:0;width:100%}.steps li{display:grid;grid-template-columns:minmax(96px,1fr) 80px minmax(0,2.4fr);gap:4px 12px;padding:5px 10px;border-left:4px solid var(--busy)}.steps li.work{border-color:var(--hard)}.steps b{font-weight:600}
+#guide{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:max(20px,var(--bar,0px)) var(--pad) 24px;overflow-y:auto}
+#guide[open]{display:grid;grid-template-rows:auto 1fr auto auto;gap:16px}
+.desktop #guide{padding-top:calc(var(--bar) + 12px)}
+.g-top{font-weight:600}.g-main{align-self:center;text-align:center;display:grid;gap:8px;justify-items:center}
+#g-name{font-size:clamp(30px,5vw,52px)}#g-name:focus{outline:none}
+#g-left{font-size:clamp(88px,24vw,240px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+#g-aim{font-size:clamp(24px,4.4vw,44px);line-height:1.2;font-weight:600;text-wrap:balance}#g-more{font-size:clamp(17px,2vw,22px)}#g-more:empty{display:none}#g-next{font-size:clamp(17px,2vw,22px);color:var(--mute)}
+#guide.work{background:var(--hard);color:var(--on-hard)}#guide.work #g-next,#guide.work .small{color:inherit}#guide.work button{background:transparent;color:inherit;border-color:currentColor}#guide.work .go{background:var(--on-hard);color:var(--hard)}#guide.work :focus-visible{outline-color:currentColor}
+#g-bars{position:relative;display:flex;align-items:flex-end;gap:2px;height:72px;margin-bottom:6px}#g-bars i{background:var(--busy);border-radius:4px 4px 0 0}#g-bars i.h{background:var(--hard)}#guide.work #g-bars i{background:currentColor;opacity:.3}#guide.work #g-bars i.h{opacity:.65}
+#g-at{position:absolute;top:-6px;bottom:0;width:3px;margin-left:-1px;background:currentColor;border-radius:2px}
+.g-keys{justify-content:center}.g-keys button{min-height:56px;padding-inline:22px}.g-keys .go{min-width:140px}
+#guide.end{grid-template-rows:1fr}#guide.end .g-main{text-align:left;justify-items:start;width:min(100%,520px);margin:auto;gap:18px}#guide.end fieldset{width:min(100%,360px)}
+#carry:empty{display:none}#carry{margin-top:18px}
+@media(max-width:560px){.steps li{grid-template-columns:minmax(0,1fr) auto}.steps li span:last-child{grid-column:1/-1}#take{padding:16px}.g-keys button{flex:1 1 auto;padding-inline:10px}.g-keys .go{order:-1;flex-basis:100%}}

@@ -10,7 +10,7 @@ const swap = {
   express: 'express.js', 'node:sqlite': 'sqlite.js', 'node:fs': 'node.js', 'node:fs/promises': 'node.js', 'node:os': 'node.js', 'node:path': 'path.js', 'node:url': 'node.js', 'node:crypto': 'node.js',
   '@anthropic-ai/sdk': 'anthropic.js',
 };
-const files = { 'server/calendar.js': 'calendar.js', 'server/folders.js': 'folders.js' };
+const files = { 'server/calendar.js': 'calendar.js', 'server/folders.js': 'folders.js', 'server/device.js': 'device.js' };
 
 export const out = path.join(here, '../RidePlanner/Resources/core.js');
 await build({

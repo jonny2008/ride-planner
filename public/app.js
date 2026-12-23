@@ -1,4 +1,6 @@
 // The page. The server works everything out; this file draws the answer and sends changes back.
+import { createSession } from './session.js';
+
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -20,6 +22,7 @@ async function api(path, { method = 'POST', body, raw, signal } = {}) {
   if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { code: j.code });
   return j;
 }
+const session = createSession({ api, toast, week: () => week, saved: () => load(week) });
 const run = async f => { try { return await f(); } catch (e) { toast(e.message); } };
 function take(v) {
   const moved = week !== v.monday; V = v; week = v.monday;
@@ -44,6 +47,7 @@ function render() {
   $('sub').textContent = d.past ? d.rides.map(r => r.name).join(', ') : (d.start != null ? `${dur(d.min)} at ${hm(d.start)}, ${d.inside ? 'indoors' : 'outdoors'}. ` : d.clash ? `${dur(d.min)}, but no free time for it yet. ` : '') + d.target + '.';
   $('prof').innerHTML = d.segments.map(([m, p]) => `<i class="${p > 80 ? 'h' : ''}" style="flex:${m};height:${p / 1.18}%"></i>`).join(''); // empty on a rest day
   $('prof').setAttribute('aria-label', d.segments.length ? 'Effort over the ride. ' + d.target : 'No session');
+  $('carry').innerHTML = !d.steps.length || d.fixed ? '' : `${d.today ? '<button class="go" id="start-it" data-start>Start this session</button>' : ''}<button id="take-it" data-take>Send it to a device</button>`;
   $('why').innerHTML = d.reasons.map(([a, b, id]) => `<div><dt${a === 'Clash' ? ' class="clash"' : ''}>${esc(a)}</dt><dd>${esc(b)}${id ? ` <a href="#science-${id}" aria-label="The science behind ${esc(a.toLowerCase())}">The science</a>` : ''}</dd></div>`).join('');
 
   drawLinks(d);
@@ -104,7 +108,7 @@ function editor(d) {
 <label>Session<br><select id="swap" data-act="kind">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}"${k === d.kind ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
 ${d.min ? `<label>Start<br><select id="start" data-act="start"><option value="">Best gap${d.start != null && d.wanted == null ? ', ' + hm(d.start) : ''}</option>${times.map(t => `<option value="${hm(t)}"${d.wanted === t ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>` : ''}
 ${d.min && swaps.length ? `<label>Swap with<br><select id="move" data-act="move"><option value="">Choose a day</option>${swaps.map(x => `<option value="${x.date}">${x.day}</option>`).join('')}</select></label>` : ''}</div>
-<div class="row">${d.min ? `<button id="less" data-act="less"${d.min <= 20 ? ' disabled' : ''}>15 min shorter</button><button id="more" data-act="more"${d.min >= 420 ? ' disabled' : ''}>15 min longer</button><button id="skip" data-act="skip">Rest instead</button>` : ''}${d.locked ? '<button id="free" data-act="free">Let the plan decide</button>' : '<button id="keep" data-act="keep">Keep this fixed</button>'}${d.strength ? '<button id="nostr" data-act="nostr">Move strength elsewhere</button>' : d.noStrength ? '<button id="str" data-act="str">Allow strength here</button>' : ''}${d.segments.length ? `<a class="btn" href="/api/workout/${d.date}">Download for Zwift</a>` : ''}</div>`;
+<div class="row">${d.min ? `<button id="less" data-act="less"${d.min <= 20 ? ' disabled' : ''}>15 min shorter</button><button id="more" data-act="more"${d.min >= 420 ? ' disabled' : ''}>15 min longer</button><button id="skip" data-act="skip">Rest instead</button>` : ''}${d.locked ? '<button id="free" data-act="free">Let the plan decide</button>' : '<button id="keep" data-act="keep">Keep this fixed</button>'}${d.strength ? '<button id="nostr" data-act="nostr">Move strength elsewhere</button>' : d.noStrength ? '<button id="str" data-act="str">Allow strength here</button>' : ''}${d.steps.length ? '<button id="take-day" data-take>Send it to a device</button>' : ''}</div>`;
   return `<div class="edit"><h3>${show(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label><button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
 ${later ? `<form id="addev"><label for="evt">Add a commitment<input id="evt" maxlength="80" placeholder="Exam" required></label><label for="eva">From<input id="eva" type="time" value="18:00" required></label><label for="evb">To<input id="evb" type="time" value="19:00" required></label><button>Add</button><label class="tick" style="grid-column:1/-1"><input id="evh" type="checkbox"><span>It will be draining, so keep the riding easy</span></label></form>` : ''}</div>`;
 }
@@ -230,7 +234,7 @@ function drawSettings(s) {
 // ---- Connected services
 const HOW = {
   garmin: { gives: 'Sleep, HRV and rides.', help: 'Make a personal key at <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noreferrer">Garmin Connect</a>. It is for your own, non-commercial use, and Garmin says not to share it.' },
-  intervals: { gives: 'Rides from other services, and it can put your sessions on your Garmin or Wahoo.', help: 'Your key is near the bottom of <a href="https://intervals.icu/settings" target="_blank" rel="noreferrer">intervals.icu settings</a>, under Developer Settings. Rides that reached it from Strava or Garmin are skipped, and so are sleep and HRV, because it doesn’t say where they came from. Rides from Wahoo shape your plan but never go to an AI.' },
+  intervals: { gives: 'Only worth connecting if you already use it. It brings in rides from other services and can take your sessions. You don’t need it to get sessions onto a device.', help: 'Your key is near the bottom of <a href="https://intervals.icu/settings" target="_blank" rel="noreferrer">intervals.icu settings</a>, under Developer Settings. Rides that reached it from Strava or Garmin are skipped, and so are sleep and HRV, because it doesn’t say where they came from. Rides from Wahoo shape your plan but never go to an AI.' },
   polar: { gives: 'Sleep, HRV and new rides.', help: 'Make a client at <a href="https://admin.polaraccesslink.com" target="_blank" rel="noreferrer">Polar AccessLink</a>. Use this as the redirect address, then paste what Polar gives you. Polar only sends rides you upload after connecting.' },
   whoop: { gives: 'Sleep and HRV. These shape your plan and never go to an AI, because WHOOP’s terms aren’t clear about it.', help: 'Make an app at <a href="https://developer.whoop.com" target="_blank" rel="noreferrer">WHOOP Developer</a> with the recovery, sleep and offline permissions. Use this as the redirect address, then paste what WHOOP gives you.' },
 };
@@ -239,7 +243,7 @@ function drawServices(s) {
   if (!box.children.length) box.innerHTML = s.sources.map(x => `<details id="c-${x.id}"${x.id === 'garmin' ? ' open' : ''}><summary>${x.name} <em></em></summary><div class="stack"><p>${HOW[x.id].gives}</p><p class="state"></p>
 <form class="stack" data-connect="${x.id}">${x.type === 'key' ? `<label>${x.id === 'garmin' ? 'Personal API key' : 'API key'}<input id="k-${x.id}" type="password" autocomplete="off"></label>` : `<label>Redirect address<input id="r-${x.id}" readonly value="http://localhost:${location.port || 80}/connect/${x.id}"></label><label>Client ID<input id="i-${x.id}" autocomplete="off" spellcheck="false"></label><label>Client secret<input id="k-${x.id}" type="password" autocomplete="off"></label>`}<p class="small">${HOW[x.id].help}</p><div class="row"><button class="go">${x.type === 'key' ? 'Save and sync' : 'Connect'}</button></div></form>
 <div class="row"><button data-sync="${x.id}">Sync now</button><button class="bare" data-off="${x.id}">Disconnect and delete its data</button></div><p class="small">Your FTP and fixed days stay as they are.</p>
-${x.id === 'intervals' ? '<div id="sendbox" class="stack"><button class="go" id="i-send">Send my sessions to intervals.icu</button><label class="tick"><input type="checkbox" id="i-auto"><span>Keep them up to date whenever my plan changes</span></label><p id="i-state" class="small"></p><p class="small">Sends this week and next. To get them on your Garmin or Wahoo, connect it in intervals.icu settings and tick “Upload planned workouts”. Only sessions sent from here are changed or removed.</p></div>' : ''}
+${x.id === 'intervals' ? '<div id="sendbox" class="stack"><button class="go" id="i-send">Send my sessions to intervals.icu</button><label class="tick"><input type="checkbox" id="i-auto"><span>Keep them up to date whenever my plan changes</span></label><p id="i-state" class="small"></p><p class="small">Sends this week and next. It can pass them on to a Garmin or Wahoo: connect that in intervals.icu settings and tick “Upload planned workouts”. Only sessions sent from here are changed or removed.</p></div>' : ''}
 ${x.ai === 'ask' ? `<label class="tick"><input type="checkbox" id="ai-on-${x.id}" data-share="${x.id}"><span>Let <span class="who"></span> use this when I ask it something</span></label><p class="small no"></p>` : ''}</div></details>`).join('');
   for (const x of s.sources) {
     const c = $('c-' + x.id), q = k => c.querySelector(k), found = [x.nights && many(x.nights, 'night') + ' of sleep', x.hrv && many(x.hrv, 'HRV reading'), x.rides && (x.rides === 1 ? '1 new activity' : x.rides + ' new activities')].filter(Boolean);
@@ -288,6 +292,8 @@ document.addEventListener('click', e => {
   else if (id === 'prev' || id === 'next') load(plus(week, id === 'prev' ? -7 : 7));
   else if (id === 'now') load();
   else if (id === 'undo') run(async () => take(await api('undo', { body: { week } })));
+  else if ('start' in D) session.start(picked(), V.ways);
+  else if ('take' in D) session.open(picked(), V.ways);
   else if (id === 'toai') $('chat').scrollIntoView();
   else if (D.act) {
     const d = picked();
@@ -370,7 +376,7 @@ document.addEventListener('submit', async e => {
   if (f === 'setup') {
     const aim = document.querySelector('[name=aim]:checked').value, ftp = nul('s-ftp'), hours = +val('s-hours');
     if (aim === 'event' && !val('s-edate')) return toast('Add the date of your event.');
-    await change({ op: 'profile', ftp, power: $('s-power').checked, trainer: $('s-trainer').checked },
+    await change({ op: 'profile', ftp, maxHr: nul('s-hr'), power: $('s-power').checked, trainer: $('s-trainer').checked },
       ...(aim === 'ftp' && ftp ? [{ op: 'add_goal', type: 'ftp', target: Math.round(ftp * 1.06) }] : aim === 'event' ? [{ op: 'add_goal', type: 'event', name: val('s-ename') || 'My event', date: val('s-edate') }] : aim === 'long' ? [{ op: 'add_goal', type: 'long', target: Math.max(1.5, Math.round(hours * .45 * 2) / 2) }] : []),
       { op: 'add_goal', type: 'hours', target: hours }, { op: 'add_goal', type: 'rest', target: +val('s-rest') }, { op: 'finish_setup' });
     V.changed = undefined; render(); scrollTo(0, 0);

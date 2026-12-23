@@ -76,7 +76,7 @@ else {
 }
 async function ready() {
   mkdirSync(app.getPath('userData'), { recursive: true });
-  session.defaultSession.setPermissionRequestHandler((w, permission, answer) => answer(permission === 'clipboard-sanitized-write'));
+  session.defaultSession.setPermissionRequestHandler((w, permission, answer) => answer(['clipboard-sanitized-write', 'screen-wake-lock'].includes(permission)));
   // No menu is drawn, but this keeps the usual keys for copying and zooming.
   Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: 'editMenu' }, { label: 'View', submenu: [{ role: 'reload' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false }, { role: 'zoomOut' }, { role: 'togglefullscreen' }] }, { label: 'Window', submenu: [{ role: 'close' }] }]));
   try {
