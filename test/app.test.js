@@ -19,6 +19,7 @@ import { fitFor } from '../server/fit.js';
 import FitModule from 'fit-file-parser';
 import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit, readFit, readRideFile, withLoad } from '../server/rides.js';
 import { start } from '../server/start.js';
+import { guidedRide } from '../public/session.js';
 import { at, clock, startOf, total } from '../public/session-clock.js';
 import { freshState, openStore } from '../server/store.js';
 import { readForecast } from '../server/weather.js';
@@ -504,4 +505,10 @@ test('the guided session knows where it is', () => {
   const list = E.steps({}, 'vo2', 55), end = total(list); assert.equal(end, 3300);
   assert.deepEqual(at(list, 0), { i: 0, left: list[0].min * 60, through: 0, done: false }); assert.equal(at(list, startOf(list, 3)).i, 3); assert.equal(at(list, startOf(list, 3) - 1).i, 2); assert.equal(at(list, end).done, true);
   assert.deepEqual([clock(59.2), clock(600), clock(3661)], ['1:00', '10:00', '1:01:01']);
+});
+
+test('a ride saved from the guided session tells an AI nothing about a plan it may not see', () => {
+  assert.deepEqual(guidedRide, { name: 'Guided ride' });
+  const page = readFileSync(new URL('../public/session.js', import.meta.url), 'utf8'), body = /api\('rides', \{ body: \{([^;]*?)\} \}\)/.exec(page)[1];
+  assert.doesNotMatch(body, /day\./); assert.doesNotMatch(/name="felt"[^>]*>/.exec(page)[0], /checked/);
 });

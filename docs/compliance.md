@@ -10,7 +10,7 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 |---|---|---|---|
 | 4 | Calendar titles and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
 | 7 | "Delete everything" doesn't end the rider's registration with Polar. Disconnecting does | `server/app.js` `/api/wipe` | Polar users other than Johnny |
-| 8 | Rides, charts and the plan's note on your longest recent ride, when built from Garmin data, don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
+| 8 | Rides, charts and the plan's note on your longest recent ride, when built from Garmin data, don't always name Garmin, which its brand guidelines ask for beside the data. Nor do the .fit, .zwo and calendar files, when the plan in them was shaped by Garmin data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
 | 9 | No privacy note. The only warnings in the apps to stop when unwell are on the Science page, in the iPhone app's Settings and in the AI's own instructions, so a rider may not see one | App and tester guide | Testers |
 | 10 | No list of licences for the bundled packages. All 86 in 0.3.0 were permissive. 0.4.0 has 100, plus Electron and Chromium, and the new ones are unchecked, but most ask for their notice to travel with the app | Installer | Testers |
 | 12 | The Windows app's own list of what a chat message sends leaves out riding details, recovery and training load. The website lists them | Windows Settings | Testers |
@@ -19,6 +19,8 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 | 15 | A chat answer that arrives after "Delete everything" is saved in the emptied database. The iPhone app stops the chat first, so this is the Windows app only | `server/app.js` `/api/chat`, `/api/wipe` | Testers |
 | 16 | The iPhone app has no way to export its data, and calendar titles are on for every calendar by default | `ios/RidePlanner/Screens/SettingsView.swift`, `Core/PhoneCalendar.swift` | Testers |
 | 17 | The iPhone privacy manifest says no data is collected. Whether an AI reached with the rider's own key counts isn't settled | `ios/RidePlanner/Resources/PrivacyInfo.xcprivacy` | App Store |
+| 18 | `server/fit.js` writes .fit files from Garmin's public description of the format, without its software kit. Its [licence](https://developer.garmin.com/fit/download) was read only in part, and whether it covers our own writer isn't settled | `server/fit.js` | Public or paid release |
+| 19 | WHOOP's terms limit passing on its data or anything made from it without the owner's say. They don't mention a rider exporting their own plan, which WHOOP may have shaped | Session downloads | WHOOP users other than Johnny |
 
 ## What changes with the audience
 

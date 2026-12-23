@@ -7,6 +7,9 @@ const dur = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' '
 const kept = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* it just won't be remembered */ } return null; };
 const aim = (s, way) => s.aim[way] ?? s.aim.effort;
 
+// A saved ride counts as the rider's own and an AI may see it, so it says nothing about the plan, which a connected service may have shaped.
+export const guidedRide = Object.freeze({ name: 'Guided ride' });
+
 export function createSession({ api, toast, week, saved }) {
   const take = document.createElement('dialog'), guide = document.createElement('dialog');
   take.id = 'take'; guide.id = 'guide'; take.setAttribute('aria-labelledby', 'take-h'); guide.setAttribute('aria-labelledby', 'g-name');
@@ -68,7 +71,7 @@ ${way === 'hr' && day.steps.some(s => !s.hr) ? '<p class="small">Those hard effo
     const top = Math.max(...day.steps.map(s => s.power[1]));
     guide.innerHTML = `<div class="g-top row gap"><p id="g-of"></p><div class="row"><label class="tick"><input type="checkbox" id="g-beep"${kept('beep') === 'off' ? '' : ' checked'}>Beeps</label><label class="tick" id="g-voice"><input type="checkbox" id="g-say"${kept('say') === 'on' ? ' checked' : ''}>Voice</label><button data-g="end">End</button></div></div>
 <div class="g-main"><h2 id="g-name" aria-live="polite"></h2><p id="g-left" role="timer"></p><p id="g-aim"></p><p id="g-more"></p><p id="g-next"></p></div>
-<div><div id="g-bars" aria-hidden="true">${day.steps.map(s => `<i class="${s.part === 'work' ? 'h' : ''}" style="flex:${s.min};height:${s.power[1] / top * 100}%"></i>`).join('')}<b id="g-at"></b></div><p id="g-total" class="small"></p></div>
+<div><div id="g-bars" aria-hidden="true">${day.steps.map(s => `<i class="${s.part === 'work' ? 'h' : ''}" style="flex:${s.min};height:${s.power[1] / top * 100}%"></i>`).join('')}<b id="g-at"></b></div><p id="g-total" class="small"></p><p class="small">If you feel unwell, stop and get help.</p></div>
 <div class="row g-keys"><button data-g="back">Back a part</button><button class="go" data-g="go" id="g-go">Pause</button><button data-g="skip">Skip this part</button></div>`;
     el('g-voice').hidden = !voice();
     if (!guide.open) guide.showModal();
@@ -116,7 +119,7 @@ ${way === 'hr' && day.steps.some(s => !s.hr) ? '<p class="small">Those hard effo
     if (!left) beep(880, true);
     guide.className = 'end';
     guide.innerHTML = `<div class="g-main stack"><h2 id="g-name" tabindex="-1">${left ? 'End here?' : 'Session done'}</h2><p>${min ? `You rode for ${dur(min)}.` : 'Less than a minute so far.'}</p>
-${min ? `<form id="g-save" class="stack"><fieldset><legend>How did it feel?</legend><div class="seg">${[['easy', 'Easy'], ['steady', 'Steady'], ['hard', 'Hard']].map(([v, n]) => `<label><input type="radio" name="felt" value="${v}"${(day.hard ? 'hard' : day.steps.some(s => s.effort > 2) ? 'steady' : 'easy') === v ? ' checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset><p class="small">Save it if nothing else recorded this ride. Then it counts towards your week and training load.</p><button class="go">Save this ride</button></form>` : ''}
+${min ? `<form id="g-save" class="stack"><fieldset><legend>How did it feel?</legend><div class="seg">${[['easy', 'Easy'], ['steady', 'Steady'], ['hard', 'Hard']].map(([v, n]) => `<label><input type="radio" name="felt" value="${v}" required><span>${n}</span></label>`).join('')}</div></fieldset><p class="small">Save it if nothing else recorded this ride. Then it counts towards your week and training load.</p><button class="go">Save this ride</button></form>` : ''}
 <div class="row">${left ? '<button data-g="resume">Carry on riding</button>' : ''}<button data-g="leave">${min ? 'Close without saving' : 'Close'}</button></div></div>`;
     el('g-name').focus();
   }
@@ -137,7 +140,7 @@ ${min ? `<form id="g-save" class="stack"><fieldset><legend>How did it feel?</leg
   guide.addEventListener('submit', async e => {
     e.preventDefault(); e.stopPropagation();
     const b = e.target.querySelector('button'); b.disabled = true;
-    try { await api('rides', { body: { name: day.name, date: run.date, time: run.time, min: Math.max(1, Math.round(run.rode / 60)), effort: e.target.felt.value } }); leave(); toast('Ride saved.'); saved(); } catch (x) { b.disabled = false; toast(x.message); }
+    try { await api('rides', { body: { ...guidedRide, date: run.date, time: run.time, min: Math.max(1, Math.round(run.rode / 60)), effort: e.target.felt.value } }); leave(); toast('Ride saved.'); saved(); } catch (x) { b.disabled = false; toast(x.message); }
   });
   return { open, start };
 }
