@@ -22,7 +22,7 @@ import { NAME } from '../server/name.js';
 import { start } from '../server/start.js';
 import { guidedRide } from '../public/session.js';
 import { at, clock, startOf, total } from '../public/session-clock.js';
-import { freshState, openStore } from '../server/store.js';
+import { dataDir, freshState, openStore } from '../server/store.js';
 import { markOrigins, stateFor } from '../server/sources.js';
 import { readForecast } from '../server/weather.js';
 import { buildWeek } from '../server/week.js';
@@ -456,6 +456,11 @@ test('calendar links people copy by mistake', async () => {
   const s = await call('feeds', { name: 'x', url: 'https://calendar.google.com/calendar/u/0?cid=abc' }); assert.equal(s.status, 400); assert.match(s.error, /Secret address/);
 });
 
+test('a new name still installs over the copies already out there', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')); // changing any of these leaves an installed app without updates, or without its data
+  assert.deepEqual([pkg.name, pkg.build.appId, pkg.build.publish.owner, pkg.build.publish.repo], ['ride-planner', 'app.rideplanner.desktop', 'jonny2008', 'ride-planner']);
+  if (!process.env.RIDE_PLANNER_DATA) assert.match(path.basename(dataDir()), /^\.?ride-planner$/);
+});
 test('the desktop app keeps what earlier versions saved, won’t share its port and ends sign-ins in the browser', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ride-planner-')), was = process.env.RIDE_PLANNER_DATA;
   process.env.RIDE_PLANNER_DATA = dir;
@@ -521,13 +526,13 @@ test('sessions go straight onto a plugged-in Garmin, and nothing else on it is t
     assert.deepEqual(await find(), []); assert.equal((await call('device', {})).status, 404); // a folder with the name isn't enough
     for (const n of ['NewFiles', 'Workouts']) mkdirSync(path.join(G, n), { recursive: true });
     writeFileSync(path.join(G, 'GarminDevice.xml'), '<Device><Model><Description>Edge 530</Description></Model></Device>');
-    writeFileSync(path.join(G, 'Workouts', 'Mine.fit'), 'x'); writeFileSync(path.join(G, 'Workouts', 'RidePlanner-20270112.fit'), 'x');
+    writeFileSync(path.join(G, 'Workouts', 'Mine.fit'), 'x'); for (const n of ['RidePlanner-20270112.fit', 'Legroom-20270113.fit']) writeFileSync(path.join(G, 'Workouts', n), 'x');
     assert.deepEqual((await call('device')).devices, ['Garmin Edge 530']);
     const r = await call('device', { by: 'hr' }), put = readdirSync(path.join(G, 'NewFiles'));
-    assert.ok(r.count > 3); assert.equal(put.length, r.count); assert.ok(put.every(n => /^RidePlanner-2027\d{4}\.fit$/.test(n))); assert.deepEqual(readdirSync(path.join(G, 'Workouts')), ['Mine.fit']);
+    assert.ok(r.count > 3); assert.equal(put.length, r.count); assert.ok(put.every(n => /^Legroom-2027\d{4}\.fit$/.test(n))); assert.deepEqual(readdirSync(path.join(G, 'Workouts')), ['Mine.fit']);
   } finally { delete process.env.RIDE_PLANNER_DRIVES; for (const d of [root, other]) rmSync(d, { recursive: true }); }
   const v = await call('view'), d = v.days.find(x => x.steps.length); assert.deepEqual(v.ways, ['hr', 'effort']);
-  const f = await fetch(`${base}/api/workout/${d.date}?type=fit&by=power`); assert.match(f.headers.get('content-disposition'), /RidePlanner-\d{8}\.fit/); assert.equal(Buffer.from(await f.arrayBuffer()).toString('latin1', 8, 12), '.FIT');
+  const f = await fetch(`${base}/api/workout/${d.date}?type=fit&by=power`); assert.match(f.headers.get('content-disposition'), /Legroom-\d{8}\.fit/); assert.equal(Buffer.from(await f.arrayBuffer()).toString('latin1', 8, 12), '.FIT');
   assert.match((await (await fetch(base + '/api/calendar')).text()).replace(/\r\n /g, ''), /DESCRIPTION:.*Warm up.*bpm/);
 });
 test('the guided session knows where it is', () => {

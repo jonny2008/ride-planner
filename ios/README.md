@@ -1,4 +1,4 @@
-# Ride Planner for iPhone
+# Legroom for iPhone
 
 A native app (SwiftUI, iOS 17 or later) that plans on the phone itself. The computer doesn't need to be on.
 
@@ -43,6 +43,8 @@ open ios/RidePlanner.xcodeproj                 # on a Mac, after the line above
 
 The workflow also runs the app in a simulator with made-up data (`Core/Demo.swift`, left out of the installed app) and keeps pictures of each screen in `pictures.zip`.
 
+The name people see is `INFOPLIST_KEY_CFBundleDisplayName`. The project, its files and the bundle identifier `app.rideplanner.ios` keep the first name, because a new identifier would install as a separate, empty app.
+
 The iPhone app has its own version number, in `core/package.json` and in the Xcode project (`MARKETING_VERSION`).
 
-The look follows `DESIGN.md`, and `Screens/Style.swift` holds its colours, type and buttons. The product name is set once, as the display name in the Xcode project.
+The look follows `DESIGN.md`, and `Screens/Style.swift` holds its colours, type and buttons.

@@ -65,4 +65,4 @@ They answer "why this session?". Each input (calendar, sleep, HRV, legs, the las
 
 ## Words
 
-Plain and specific. Say what happens. Don't promise a service, price or date that isn't settled, and make no medical claims. The product name isn't settled, so keep it in one place in each app.
+Plain and specific. Say what happens. Don't promise a service, price or date that isn't settled, and make no medical claims. The product name is Legroom. Keep it in one place in each app, because it could still change.

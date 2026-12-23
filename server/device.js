@@ -3,8 +3,9 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { UserError } from './errors.js';
+import { FILE } from './name.js';
 
-const OURS = /^RidePlanner-\d{8}\.fit$/i;
+const OURS = new RegExp(`^(${FILE}|RidePlanner)-\\d{8}\\.fit$`, 'i'); // the second is from versions up to 0.7.0
 const list = dir => readdir(dir).catch(() => []);
 async function drives() {
   if (process.env.RIDE_PLANNER_DRIVES) return process.env.RIDE_PLANNER_DRIVES.split(path.delimiter);
