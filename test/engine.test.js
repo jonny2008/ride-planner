@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../shared/engine.js';
+import { LEVELS, TOPICS } from '../shared/science.js';
 import { sunTimes } from '../shared/sun.js';
 
 process.env.TZ = 'Europe/London'; // the made-up days are in British time
@@ -78,7 +79,7 @@ test('the season counts back from the event', () => {
   assert.equal(s.weeks.length, 17); assert.deepEqual([...new Set(s.weeks.map(w => w.phase))], ['base', 'build', 'peak', 'taper']);
   assert.ok(s.weeks.every(w => w.hours <= 8)); assert.ok(s.weeks.filter(w => w.easy).length >= 3); assert.equal(s.weeks.at(-1).left, 0);
   assert.equal(E.season([], '2027-01-19'), null); assert.equal(E.season([{ ...g[0], date: '2026-01-01' }], '2027-01-19'), null);
-  for (const [monday, hard] of [['2027-01-18', 2], ['2027-05-03', 1]]) {
+  for (const [monday, hard] of [['2027-01-18', 2], ['2027-05-03', 2], ['2027-05-10', 1]]) {
     const dates = Array.from({ length: 7 }, (_, i) => E.addDays(monday, i)), w = week({ goals: g, monday, dates, today: -1 }), P = E.plan(w); fits(w, P);
     assert.ok(P.days.filter(d => E.KINDS[d.kind]?.hard).length <= hard, monday);
   }
@@ -96,4 +97,52 @@ test('strength fits around the riding', () => {
 test('the call for today matches the plan', () => {
   const low = week({ check: { sleep: 4, hrv: 'low', legs: 'heavy' } }); assert.notEqual(E.verdict(low, E.plan(low)).call, 'push'); assert.match(E.verdict(low, E.plan(low)).text, /recovery is low/);
   const w = week({ today: 7 }); assert.equal(E.verdict(w, E.plan(w)), null);
+});
+
+test('a taper cuts the hours by 41 to 60% and keeps the hard sessions', () => {
+  const g = [{ id: 'e', type: 'event', name: 'Fondo', date: '2027-05-16' }, { id: 'h', type: 'hours', target: 8 }], last = E.season(g, '2027-01-19').weeks.slice(-2);
+  for (const w of last) assert.ok(1 - w.share >= .41 && 1 - w.share <= .6, w.monday);
+  const dates = Array.from({ length: 7 }, (_, i) => E.addDays('2027-05-03', i)), P = E.plan(week({ goals: g, monday: dates[0], dates, today: -1 }));
+  assert.equal(P.days.filter(d => E.KINDS[d.kind]?.hard).length, 2);
+});
+test('the long ride grows from what was ridden lately, not straight to the goal', () => {
+  const goals = [{ id: 'l', type: 'long', target: 4 }, { id: 'h', type: 'hours', target: 8 }], at = longest => E.brief(week({ goals, longest })).longMin;
+  assert.deepEqual([undefined, null, 30, 90, 120, 180, 240, 400].map(at), [240, 240, 90, 105, 135, 195, 240, 240]);
+  const w = week({ goals, longest: 120, today: -1 }), P = E.plan(w), i = P.days.findIndex(d => d.kind === 'long');
+  assert.equal(P.days[i].min, 135); assert.match(E.reasons(w, P, i).map(r => r[1]).join(' '), /longest in the last 30 days was 2 h, .*not straight to 4 h/);
+  const open = week({ goals, today: -1 }), Q = E.plan(open); assert.doesNotMatch(E.reasons(open, Q, Q.days.findIndex(d => d.kind === 'long')).map(r => r[1]).join(' '), /last 30 days/);
+});
+test('how the legs feel counts most in the recovery score', () => {
+  const score = check => E.readiness(week({ check: { sleep: 8, hrv: 'balanced', legs: 'fresh', ...check } }));
+  assert.ok(score({ legs: 'heavy' }) < score({ hrv: 'low' }));
+});
+test('every reason with research behind it has an entry on the Science page', () => {
+  const ids = TOPICS.map(t => t.id), used = new Set(), ev = [{ id: 'e', type: 'event', name: 'Fondo', date: '2027-05-16' }];
+  assert.equal(new Set(ids).size, ids.length);
+  for (const goals of [week().goals, [{ id: 'h', type: 'hours', target: 9 }, { id: 's', type: 'strength', target: 2 }], ev, [{ ...ev[0], date: '2027-01-23' }], [{ ...ev[0], date: '2027-01-27' }]]) for (const check of [null, { sleep: 4.5, hrv: 'low', legs: 'heavy' }]) {
+    const w = week({ goals, check }), P = E.plan(w); P.days.forEach((_, i) => E.reasons(w, P, i).forEach(r => { if (r[2]) used.add(r[2]); }));
+  }
+  for (const id of used) assert.ok(ids.includes(id), id);
+  assert.ok(used.size >= 8, [...used].join());
+  for (const t of TOPICS) {
+    assert.ok(LEVELS[t.level] && t.does && t.unsure, t.id); assert.ok(t.level === 'ours' || t.sources.length && t.found, t.id);
+    for (const s of t.sources) assert.match(s.url, /^https:\/\/doi\.org\/10\.\d{4,}\/\S+$/);
+  }
+});
+
+test('the day before an event is never hard, even when the event is on a Monday', () => {
+  const fresh = { sleep: 9, hrv: 'balanced', legs: 'fresh' }, big = { id: 'h', type: 'hours', target: 10 };
+  for (const [date, today] of [['2027-01-20', 1], ['2027-01-25', 6], ['2027-01-25', 1]]) {
+    const w = week({ goals: [{ id: 'e', type: 'event', name: 'Race', date }, big, { id: 's', type: 'strength', target: 3 }], check: fresh, today }), P = E.plan(w), d = P.days[E.daysBetween(w.dates[0], date) - 1];
+    assert.ok(d.min <= 60 && !E.KINDS[d.kind].hard && !d.strength, `${date} from ${today}: ${d.kind}`);
+  }
+});
+test('a taper never adds hard sessions', () => {
+  for (const target of [3, 5, 6, 8, 12]) {
+    const want = monday => E.brief(week({ goals: [{ id: 'e', type: 'event', name: 'Fondo', date: '2027-05-16' }, { id: 'h', type: 'hours', target }], monday, dates: Array.from({ length: 7 }, (_, i) => E.addDays(monday, i)), today: -1 })).want;
+    assert.ok(want('2027-05-03') <= want('2027-04-26'), target); assert.ok(want('2027-05-10') <= want('2027-05-03'), target);
+  }
+});
+test('a short night holds hard work back however fresh the legs are', () => {
+  assert.equal(E.readiness(week({ check: { sleep: 5.5, hrv: 'balanced', legs: 'fresh' } })), 64);
 });

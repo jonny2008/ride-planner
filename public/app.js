@@ -44,11 +44,11 @@ function render() {
   $('sub').textContent = d.past ? d.rides.map(r => r.name).join(', ') : (d.start != null ? `${hm(d.start)} ${d.inside ? 'indoors' : 'outdoors'}. ` : d.clash ? 'No free time for this yet. ' : '') + d.target + '.';
   $('prof').innerHTML = d.segments.map(([m, p]) => `<i class="${p > 80 ? 'h' : ''}" style="flex:${m};height:${p / 1.18}%"></i>`).join('') || `<span>${d.past && d.min ? 'Well ridden' : d.past ? 'Nothing recorded' : 'Nothing to ride'}</span>`;
   $('prof').setAttribute('aria-label', d.segments.length ? 'Effort over the ride. ' + d.target : 'No session');
-  $('why').innerHTML = d.reasons.map(([a, b]) => `<div><dt${a === 'Clash' ? ' class="clash"' : ''}>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('');
+  $('why').innerHTML = d.reasons.map(([a, b, id]) => `<div><dt${a === 'Clash' ? ' class="clash"' : ''}>${esc(a)}</dt><dd>${esc(b)}${id ? ` <a href="#science-${id}" aria-label="The science behind ${esc(a.toLowerCase())}">The science</a>` : ''}</dd></div>`).join('');
 
   $('check').hidden = !V.thisWeek;
   $('ready').textContent = c.score ?? '';
-  $('readytext').textContent = c.score == null ? 'How do you feel? Set any of these and today’s ride adjusts.' : 'Recovery out of 100.';
+  $('readytext').innerHTML = c.score == null ? 'How do you feel? Set any of these and today’s ride adjusts.' : 'Recovery out of 100. <a href="#science-recovery">How it’s worked out</a>';
   $('call').hidden = !V.verdict; if (V.verdict) { $('call').className = 'call ' + V.verdict.call; $('call').innerHTML = `<b>${V.verdict.title}.</b> ${V.verdict.text}`; }
   $('sleep').value = c.sleep ?? 7.5; $('sleep').classList.toggle('unset', c.sleep == null);
   $('sleepv').textContent = c.sleep == null ? 'not set' : `${c.sleep} h${c.from.sleep ? ' from ' + c.from.sleep : ''}`;
@@ -139,6 +139,24 @@ const drawRides = r => {
   $('ridelist').innerHTML = r.rides.slice(0, 200).map(x => `<div class="ride"><span>${show(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span><b>${esc(x.name)}</b><span>${dur(x.min)}${x.km ? `, ${x.km} km` : ''}, load ${x.load} from ${x.by}${x.bike ? '' : ', not a ride'}</span><button class="bare" data-ride="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button>${x.review != null ? `<div class="rev"><p>${esc(x.review)}</p><span class="row"><select data-felt="${x.id}" aria-label="How it felt"><option value="">How did it feel?</option>${[['easy', 'Felt easy'], ['steady', 'Felt steady'], ['hard', 'Felt hard']].map(([v, n]) => `<option value="${v}"${x.effort === v ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.hidden ? '<a class="small" href="#settings">Not shared with the AI</a>' : `<button data-review="${esc(x.name)}|${x.date}">Ask the AI</button>`}</span></div>` : ''}</div>`).join('');
   $('r-date').max = r.today; if (!$('r-date').value) $('r-date').value = r.today;
 };
+// ---- Science
+let S;
+const meter = l => `<span class="level"><i aria-hidden="true">${['weak', 'some', 'good'].map((_, i) => `<b class="${i < { ours: 0, weak: 1, some: 2, good: 3 }[l] ? 'on' : ''}"></b>`).join('')}</i>${S.levels[l][0]}</span>`;
+const science = () => run(async () => {
+  if (!S) {
+    S = await api('science', { method: 'GET' });
+    $('sci').innerHTML = `<p>Most studies are small, and many of the people in them were trained men. Results may differ for you. None of this is medical advice. If you feel unwell, stop and get help.</p>
+<dl class="levels">${Object.entries(S.levels).map(([k, [, t]]) => `<div><dt>${meter(k)}</dt><dd class="small">${t}</dd></div>`).join('')}</dl>
+${S.topics.map(t => `<article id="science-${t.id}" tabindex="-1"><div><h2>${t.title}</h2>${meter(t.level)}${t.who ? `<p class="small">Studied in: ${t.who}</p>` : ''}</div><div class="stack">
+<div><h3>What the app does</h3><p>${t.does}</p></div>${t.found ? `<div><h3>What studies found</h3><p>${t.found}</p></div>` : ''}<div><h3>What we can’t be sure of</h3><p>${t.unsure}</p></div>
+${t.sources.length ? `<div><h3>Sources</h3><ul>${t.sources.map(s => `<li><a href="${s.url}" target="_blank" rel="noreferrer">${s.authors}, ${s.year}</a>. ${s.about}. <span class="small">${s.full ? 'Full paper checked.' : 'Only the summary checked.'}</span></li>`).join('')}</ul></div>` : ''}</div></article>`).join('')}
+<p class="small">Papers were found through PubMed and checked in ${S.checked}. Several are pooled reviews of earlier studies.</p>`;
+  }
+  const at = $(location.hash.slice(1));
+  for (const a of $('sci').querySelectorAll('article')) a.classList.toggle('at', a === at);
+  if (at) { at.scrollIntoView(); at.focus({ preventScroll: true }); }
+});
+
 // ---- Trends
 let T = null;
 function chart(id, dates, lines, unit, zero = true) {
@@ -160,14 +178,14 @@ function chart(id, dates, lines, unit, zero = true) {
 }
 function drawTrends() {
   const t = T, s = t.series, last = s.at(-1), e = t.ftp.estimate, mean = (k, n) => { const v = t.days.slice(-n).map(d => d[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  $('formtext').textContent = !last ? 'Import some rides and this fills in.' : `Fitness ${Math.round(last.fitness)}, fatigue ${Math.round(last.fatigue)}, form ${t.form > 0 ? '+' : ''}${t.form}. ${t.form < -25 ? 'You are carrying a lot of fatigue.' : t.form < -5 ? 'You are training hard enough to improve.' : t.form <= 10 ? 'You are balanced.' : 'You are fresh.'}${t.history < 42 ? ' These need about six weeks of rides to settle.' : ''}`;
+  $('formtext').textContent = !last ? 'Import some rides and this fills in.' : `Fitness ${Math.round(last.fitness)}, fatigue ${Math.round(last.fatigue)}, form ${t.form > 0 ? '+' : ''}${t.form}. ${t.form < -25 ? 'You are carrying a lot of fatigue.' : t.form < -5 ? 'You are carrying some fatigue.' : t.form <= 10 ? 'You are balanced.' : 'You are fresh.'}${t.history < 42 ? ' These need about six weeks of rides to settle.' : ''}`;
   chart('c-fit', s.map(x => x.date), [{ name: 'Fitness', color: 'var(--c1)', data: s.map(x => x.fitness) }, { name: 'Fatigue', color: 'var(--c2)', data: s.map(x => x.fatigue) }], '');
   const dates = t.days.map(d => d.date), a = mean('sleep', 7), b = mean('sleep', 60), c = mean('hrv', 7), d = mean('hrv', 60);
   $('sleeptext').textContent = a == null ? 'From your check-ins, or from a connected service.' : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.`;
   $('hrvtext').textContent = c == null ? 'Comes from Garmin, Polar or WHOOP.' : `${t.hrvFrom}: ${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
   chart('c-sleep', dates, [{ name: 'Sleep', color: 'var(--c1)', data: t.days.map(d => d.sleep) }], ' h'); chart('c-hrv', dates, [{ name: 'HRV', color: 'var(--c1)', data: t.days.map(d => d.hrv) }], ' ms', false);
   const up = e && (!t.ftp.now || Math.abs(e.watts - t.ftp.now) >= Math.max(4, t.ftp.now * .02));
-  $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}. ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
+  $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}. <a href="#science-ftp">How close is it?</a> ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
 }
 let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (T && !$('v-trends').hidden) drawTrends(); }, 150); });
 const trends = () => run(async () => { T = await api('trends', { method: 'GET' }); drawTrends(); });
@@ -224,8 +242,8 @@ calKind();
 const settings = (path, o) => run(async () => { const s = await api(path, o); drawSettings(s); return s; });
 
 function route() {
-  const v = !V.setup ? 'setup' : ['rides', 'trends', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'plan';
-  for (const n of ['setup', 'plan', 'rides', 'trends', 'settings']) $('v-' + n).hidden = n !== v;
+  const v = !V.setup ? 'setup' : ['rides', 'trends', 'science', 'settings'].includes(location.hash.slice(1).split('-')[0]) ? location.hash.slice(1).split('-')[0] : 'plan';
+  for (const n of ['setup', 'plan', 'rides', 'trends', 'science', 'settings']) $('v-' + n).hidden = n !== v;
   $('tabs').hidden = !V.setup; document.body.dataset.view = v;
   for (const a of $('tabs').children) a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   return v;
@@ -234,6 +252,7 @@ addEventListener('hashchange', async () => {
   const v = route(); scrollTo(0, 0);
   if (v === 'rides') run(async () => drawRides(await api('rides', { method: 'GET' })));
   if (v === 'trends') trends();
+  if (v === 'science') science();
   if (v === 'settings') settings('settings', { method: 'GET' });
   if (v === 'plan') load(week);
 });

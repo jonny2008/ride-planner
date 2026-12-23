@@ -18,6 +18,7 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
   const week = {
     monday, dates, today: at < 0 ? -1 : at > 6 ? 7 : at, now: now.getHours() * 60 + now.getMinutes(),
     check: Object.values(merged).some(v => v != null) ? merged : null, load: load.state,
+    longest: Math.max(0, ...rides.filter(r => r.bike && r.date >= E.addDays(today, -30)).map(r => r.min)) || null,
     profile: p, goals: state.goals, locks: state.locks, skips: state.skips,
     days: dates.map(date => {
       const all = [

@@ -12,7 +12,7 @@
 <body data-view="setup">
 <nav class="band" aria-label="Main">
   <b>Ride Planner</b>
-  <div class="row" id="tabs"><a href="#plan">Plan</a><a href="#rides">Rides</a><a href="#trends">Trends</a><a href="#settings">Settings</a></div>
+  <div class="row" id="tabs"><a href="#plan">Plan</a><a href="#rides">Rides</a><a href="#trends">Trends</a><a href="#science">Science</a><a href="#settings">Settings</a></div>
   <button id="u-ready" class="go" hidden></button>
 </nav>
 <div id="toast" role="status"></div>
@@ -78,7 +78,7 @@
 <main id="v-trends" class="band" hidden>
   <h1>Trends</h1>
   <div id="ftpbox"></div>
-  <section><h2>Fitness and fatigue</h2><p id="formtext"></p><div class="key"><span><i style="background:var(--c1)"></i>Fitness, 42-day average load</span><span><i style="background:var(--c2)"></i>Fatigue, 7-day average load</span></div><figure id="c-fit"></figure></section>
+  <section><h2>Fitness and fatigue</h2><p id="formtext"></p><div class="key"><span><i style="background:var(--c1)"></i>Fitness, 42-day average load</span><span><i style="background:var(--c2)"></i>Fatigue, 7-day average load</span></div><figure id="c-fit"></figure><p class="small"><a href="#science-load">What these can and can’t tell you</a></p></section>
   <div class="two"><section><h2>Sleep</h2><p id="sleeptext"></p><figure id="c-sleep"></figure></section><section><h2>HRV</h2><p id="hrvtext"></p><figure id="c-hrv"></figure></section></div>
 </main>
 
@@ -89,6 +89,12 @@
   <details><summary>Add a ride by hand</summary>
     <form id="ride" class="grid"><label>Name<input id="r-name" maxlength="120" placeholder="Morning loop"></label><label>Date<input id="r-date" type="date" required></label><label>Start<input id="r-time" type="time" value="09:00" required></label><label>Minutes<input id="r-min" type="number" min="1" max="1440" required></label><label>Distance in km<input id="r-km" type="number" min="0" step=".1"></label><label>Average heart rate<input id="r-hr" type="number"></label><label>How it felt<select id="r-effort"><option value="easy">Easy</option><option value="steady" selected>Steady</option><option value="hard">Hard</option></select></label><button class="go">Add ride</button></form></details>
   <div id="ridelist"></div>
+</main>
+
+<main id="v-science" class="band" hidden>
+  <h1>The science</h1>
+  <p class="lead">What each recommendation rests on, how strong the evidence is, and which parts are our own judgement.</p>
+  <div id="sci"></div>
 </main>
 
 <main id="v-settings" class="band" hidden>
@@ -112,7 +118,7 @@
       <form id="ukey" class="stack"><label>Update key<input id="u-key" type="password" autocomplete="off"></label><p class="small">New versions are kept in your private GitHub repository, so the app needs a key that can read it. <a href="https://github.com/settings/personal-access-tokens/new?name=Ride+Planner+updates&amp;target_name=jonny2008&amp;expires_in=365&amp;contents=read" target="_blank" rel="noreferrer">Make one on GitHub</a>: choose Only select repositories, pick ride-planner, and leave Contents on read-only. It lasts a year, then the app asks for a new one. It is stored encrypted on this computer.</p><button class="go">Save key</button></form></section>
     <section><h2>Your data</h2><p>Everything is stored on this computer. Keys are saved there too, unencrypted, in your own user folder. The download leaves out your keys and calendar links.</p><div class="row"><a class="btn" href="/api/export">Download my data</a><button id="wipe">Delete everything</button></div><div id="wipebox" class="row" hidden><b>This can’t be undone.</b><button id="wipeyes" class="go">Delete it all</button><button id="wipeno">Keep it</button></div></section>
   </div>
-  <p class="small">The recovery score is a simple rule made for this app. It is not a score from Garmin or WHOOP, or medical advice. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>.</p>
+  <p class="small">The recovery score is a simple rule made for this app. It is not a score from Garmin or WHOOP, or medical advice. <a href="#science">What the recommendations are based on</a>. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>.</p>
 </main>
 <script type="module" src="app.js"></script>
 </body></html>

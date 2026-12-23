@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import * as E from '../shared/engine.js';
+import { CHECKED, LEVELS, TOPICS } from '../shared/science.js';
 import * as calendar from './calendar.js';
 import { AI_OPS, applyChanges } from './change.js';
 import * as coach from './coach.js';
@@ -162,6 +163,8 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   });
 
   const planned = () => store.getDoc('planned', {});
+  app.get('/api/science', (req, res) => res.json({ checked: CHECKED, levels: LEVELS, topics: TOPICS }));
+
   const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(), may = allowed(shared()); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, plans[r.date], E.KINDS, E.dur), hidden: !may(r.source, r.via) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
   app.get('/api/rides', (req, res) => res.json(rideList()));
   app.post('/api/rides', (req, res) => {

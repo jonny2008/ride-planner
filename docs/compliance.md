@@ -10,8 +10,8 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 |---|---|---|---|
 | 4 | Calendar titles and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
 | 7 | "Delete everything" doesn't end the rider's registration with Polar. Disconnecting does | `server/app.js` `/api/wipe` | Polar users other than Johnny |
-| 8 | Rides and charts built from Garmin data don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
-| 9 | No privacy note, and no warning to stop when unwell outside the AI's own instructions | App and tester guide | Testers |
+| 8 | Rides, charts and the plan's note on your longest recent ride, when built from Garmin data, don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
+| 9 | No privacy note. The only warnings in the apps to stop when unwell are on the Science page, in the iPhone app's Settings and in the AI's own instructions, so a rider may not see one | App and tester guide | Testers |
 | 10 | No list of licences for the bundled packages. All 86 in 0.3.0 were permissive. 0.4.0 has 100, plus Electron and Chromium, and the new ones are unchecked, but most ask for their notice to travel with the app | Installer | Testers |
 | 12 | The Windows app's own list of what a chat message sends leaves out riding details, recovery and training load. The website lists them | Windows Settings | Testers |
 | 13 | The website says it has no cookies or tracking. That is true of its own files, but a host can add cookies or visitor logs | `site/index.html` | Website going online |
