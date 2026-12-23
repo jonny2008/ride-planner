@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>%NAME%: a cycling plan that fits your week</title>
-<meta name="claude:search" content="Marketing website for %NAME%, a cycling training app that plans rides around a rider's calendar, sleep and the weather. Visitors change a sample week and watch the rides move, see which of calendar, sleep, legs and weather decided today, and read about events, the optional AI, data and common questions. White and deep green, with large serif headings.">
+<meta name="claude:search" content="Marketing website for %NAME%, a cycling training app that plans rides around a rider's calendar, sleep and the weather. Visitors change a sample week and watch the rides move, see which of calendar, sleep, legs and weather decided today, and read about events, the evidence behind the plan, data and common questions. White and deep green, with large serif headings.">
 <meta name="description" content="%NAME% plans your cycling around your calendar, your sleep and the weather, and rearranges the week when something comes up. In private testing.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#fbfcfb" media="(prefers-color-scheme: light)">
@@ -20,7 +20,7 @@
 
 <header class="top field">
   <a class="brand" href="#main">%NAME%</a>
-  <nav aria-label="Main"><a href="#morning">Today</a><a href="#event">Events</a><a href="#ai">The AI</a><a href="#data">Your data</a><a href="#questions">Questions</a></nav>
+  <nav aria-label="Main"><a href="#morning">Today</a><a href="#event">Events</a><a href="#science">Science</a><a href="#data">Your data</a><a href="#questions">Questions</a></nav>
 </header>
 
 <main id="main">
@@ -76,25 +76,29 @@
     <p class="note">Hours a week for a sample rider who has about 7 to spare. The last week has the event on top. Outlined bars are easier weeks. No event? Train to get stronger, ride further or just ride regularly.</p>
   </section>
 
-  <section class="field" id="ai">
-    <div class="split ai">
-      <figure class="chat">
-        <figcaption>Example conversation, written for this page</figcaption>
-        <p class="me">I’ve got an exam on Friday morning and I’ll be wiped out after it.</p>
-        <p>Good luck with it. I’d add the exam and mark it as draining, so Friday stays easy and the hard session happens before it.</p>
-        <div class="offer"><b>What would move</b><ul><li>Wednesday: Sweet spot, 1 h 5 min</li><li>Thursday: Rest day</li><li>Friday: Endurance ride, 1 h</li></ul><p class="answers" aria-hidden="true"><span>Apply</span><span>No thanks</span></p></div>
-      </figure>
-      <div>
-        <h2>Talk it through. You press Apply.</h2>
-        <p>Tell the AI what’s going on in your own words. It suggests changes and shows which rides would move. Your plan stays as it is until you agree.</p>
-        <p>The AI is optional. Fixed training rules build your week, so everything else works without it. If you want the chat, you pick the AI company and use your own key with them.</p>
-      </div>
-    </div>
+  <section class="field" id="science">
+    <h2>We say how sure we are</h2>
+    <p class="lead">Fixed training rules build your week. Some rest on published studies and some are our own judgement, so each main rule comes with a rating. Here is one of each.</p>
+    <dl class="rules">
+      <div><dt>Sleep</dt><dd><b>Good evidence</b>Performance is usually worse the day after lost sleep, though it varies a lot between people. After a short night, today’s ride is less likely to be a hard one. Where we draw that line is our own judgement.</dd></div>
+      <div><dt>One or two hard sessions a week</dt><dd><b>Some evidence</b>A few small studies support it. Nobody has shown that two is right for every rider.</dd></div>
+      <div><dt>Longer rides, a step at a time</dt><dd><b>Weak or mixed evidence</b>How much longer each one gets is our guess. The study behind it watched runners, not cyclists.</dd></div>
+      <div><dt>Phases and easier weeks</dt><dd><b>Our judgement</b>An easier fourth week is common coaching practice. We found no trial in endurance athletes that tests it.</dd></div>
+    </dl>
+    <p class="note">The Science page in both apps covers every main rule, with links to the papers where there are any.</p>
   </section>
 
-  <section class="field pale apps" id="apps">
-    <h2>On your computer and on your phone</h2>
-    <p class="lead">Plan the week at your desk, check today’s ride by the front door. A Windows app and an iPhone app are both in testing. Each app keeps its own plan for now.</p>
+  <section class="field pale" id="apps">
+    <div class="split pair">
+      <div>
+        <h2>On your computer and on your phone</h2>
+        <p>Plan the week at your desk, check today’s ride by the front door. A Windows app and an iPhone app are both in testing. Each app keeps its own plan for now.</p>
+      </div>
+      <div id="ai">
+        <h2>Rather talk it through with an AI?</h2>
+        <p>The chat is optional. Tell it what’s going on and it suggests changes, but nothing moves until you press Apply. You pick the AI company and use your own key. Everything else works without it. <a href="#data">See what it’s sent</a>.</p>
+      </div>
+    </div>
   </section>
 
   <section class="field" id="data">

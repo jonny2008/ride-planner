@@ -36,28 +36,32 @@ const picked = () => V.days.find(d => d.date === sel);
 const pin = (d, more) => change({ op: 'set_session', date: d.date, kind: d.kind, minutes: d.min, ...(d.wanted != null ? { start: hm(d.wanted) } : {}), ...more });
 
 const SEGS = [['hrv', 'HRV', [['low', 'Low'], ['unbalanced', 'Unbalanced'], ['balanced', 'Balanced']]], ['legs', 'Legs', [['heavy', 'Heavy'], ['ok', 'Normal'], ['fresh', 'Fresh']]]];
-$('segs').innerHTML = SEGS.map(([k, n, o]) => `<fieldset><legend>${n}</legend><div class="seg">${o.map(([v, t]) => `<label><input type="radio" name="${k}" id="${k}-${v}" value="${v}"><span>${t}</span></label>`).join('')}</div></fieldset>`).join('');
+$('segs').innerHTML = SEGS.map(([k, n, o]) => `<fieldset><legend id="l-${k}">${n}</legend><div class="seg">${o.map(([v, t]) => `<label><input type="radio" name="${k}" id="${k}-${v}" value="${v}"><span>${t}</span></label>`).join('')}</div></fieldset>`).join('');
 
 function render() {
   route();
   if (!V.setup) return;
   const focus = document.activeElement?.id, d = picked(), c = V.check;
   $('when').textContent = (d.today ? 'Today, ' : '') + show(d.date, { weekday: 'long', day: 'numeric', month: 'long' });
-  $('title').textContent = d.label;
-  $('sub').textContent = d.past ? d.rides.map(r => r.name).join(', ') : (d.start != null ? `${hm(d.start)} ${d.inside ? 'indoors' : 'outdoors'}. ` : d.clash ? 'No free time for this yet. ' : '') + d.target + '.';
-  $('prof').innerHTML = d.segments.map(([m, p]) => `<i class="${p > 80 ? 'h' : ''}" style="flex:${m};height:${p / 1.18}%"></i>`).join('') || `<span>${d.past && d.min ? 'Well ridden' : d.past ? 'Nothing recorded' : 'Nothing to ride'}</span>`;
+  $('title').textContent = d.label.replace(', ' + dur(d.min), '');
+  $('sub').textContent = d.past ? d.rides.map(r => r.name).join(', ') : (d.start != null ? `${dur(d.min)} at ${hm(d.start)}, ${d.inside ? 'indoors' : 'outdoors'}. ` : d.clash ? `${dur(d.min)}, but no free time for it yet. ` : '') + d.target + '.';
+  $('prof').innerHTML = d.segments.map(([m, p]) => `<i class="${p > 80 ? 'h' : ''}" style="flex:${m};height:${p / 1.18}%"></i>`).join(''); // empty on a rest day
   $('prof').setAttribute('aria-label', d.segments.length ? 'Effort over the ride. ' + d.target : 'No session');
-  $('carry').innerHTML = !d.steps.length || d.fixed ? '' : `${d.today ? '<button class="go" id="start" data-start>Start this session</button>' : ''}<button id="take-it" data-take>Send it to a device</button>`;
+  $('carry').innerHTML = !d.steps.length || d.fixed ? '' : `${d.today ? '<button class="go" id="start-it" data-start>Start this session</button>' : ''}<button id="take-it" data-take>Send it to a device</button>`;
   $('why').innerHTML = d.reasons.map(([a, b, id]) => `<div><dt${a === 'Clash' ? ' class="clash"' : ''}>${esc(a)}</dt><dd>${esc(b)}${id ? ` <a href="#science-${id}" aria-label="The science behind ${esc(a.toLowerCase())}">The science</a>` : ''}</dd></div>`).join('');
+
+  drawLinks(d);
 
   $('check').hidden = !V.thisWeek;
   $('ready').textContent = c.score ?? '';
-  $('readytext').innerHTML = c.score == null ? 'How do you feel? Set any of these and today’s ride adjusts.' : 'Recovery out of 100. <a href="#science-recovery">How it’s worked out</a>';
+  const used = [...new Set([c.from.sleep, c.from.hrv].filter(Boolean))];
+  $('readytext').innerHTML = c.score == null ? 'How do you feel? Set any of these and today’s ride adjusts.' : `Recovery out of 100${used.length ? ', using data from ' + used.join(' and ') : ''}. <a href="#science-recovery">How it’s worked out</a>`;
   $('call').hidden = !V.verdict; if (V.verdict) { $('call').className = 'call ' + V.verdict.call; $('call').innerHTML = `<b>${V.verdict.title}.</b> ${V.verdict.text}`; }
   $('sleep').value = c.sleep ?? 7.5; $('sleep').classList.toggle('unset', c.sleep == null);
   $('sleepv').textContent = c.sleep == null ? 'not set' : `${c.sleep} h${c.from.sleep ? ' from ' + c.from.sleep : ''}`;
   for (const [k, , o] of SEGS) for (const [v] of o) $(k + '-' + v).checked = c[k] === v;
-  $('loadtext').textContent = V.load.state ? `Training load is ${V.load.week} over the last 7 days. Your usual week is ${V.load.usual}.` : 'Training load counts once you have three weeks of rides.';
+  for (const [k, n] of SEGS) $('l-' + k).textContent = n + (c.from[k] ? ', from ' + c.from[k] : '');
+  $('loadtext').textContent = V.load.state ? `Training load${c.from.load ? ', using rides from ' + c.from.load + ',' : ''} is ${V.load.week} over the last 7 days. Your usual week is ${V.load.usual}.` : 'Training load counts once you have three weeks of rides.';
 
   $('weekname').textContent = V.thisWeek ? 'Your week' : 'Week of ' + show(V.monday, { day: 'numeric', month: 'long' });
   $('now').disabled = V.thisWeek; $('undo').disabled = !V.canUndo;
@@ -67,14 +71,34 @@ function render() {
   drawWeek(); goals(); drawSeason(); log();
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
 }
-const pct = m => (m - 360) / 9.6;
-const block = (a, b, cls, t) => { const l = Math.max(0, pct(a)), r = Math.min(100, pct(b)); return r > l ? `<i class="${cls}" style="left:${l}%;width:${r - l}%" title="${esc(t)}">${cls ? '' : esc(t)}</i>` : ''; };
+// What today's session hangs on, each joined to it by a line. A thick line means that input changed it.
+let shown;
+function drawLinks(d) {
+  const links = d.today && V.links, turned = links ? links.filter(l => l.turned) : [], names = turned.map(l => l.name === 'HRV' ? l.name : l.name.toLowerCase()), cls = l => l.turned ? 'turned' : turned.length ? 'faint' : '';
+  $('links').classList.toggle('on', !!links);
+  $('because').textContent = !links ? '' : !turned.length ? 'Nothing here held today’s session back. This is how the week fits together.' : `The thick ${turned.length > 1 ? 'lines show' : 'line shows'} what changed today: ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' : ''}${names.at(-1)}.`;
+  if (shown !== d.date + !!links) { shown = d.date + !!links; $('reasons').open = !links; }
+  if (!links) return;
+  const svg = $('lines'), y = i => (i + .5) / links.length * 100;
+  if (svg.children.length !== links.length) svg.replaceChildren(...links.map(() => document.createElementNS(svg.namespaceURI, 'path'))); // kept between answers, so a line can ease from thin to thick
+  links.forEach((l, i) => { const p = svg.children[i]; p.setAttribute('d', `M0 ${y(i)}C55 ${y(i)} 45 50 100 50`); p.setAttribute('class', cls(l)); });
+  $('inputs').innerHTML = links.map(l => `<div class="${cls(l)}"><dt>${l.name}</dt><dd>${esc(l.text)}${V.check.from[l.id] ? ', from ' + esc(V.check.from[l.id]) : ''}</dd></div>`).join('');
+}
+const pct = m => Math.min(100, Math.max(0, (m - 360) / 9.6)); // a time as a share of 06:00 to 22:00. The style sheet lays days out as columns, or as rows when it is narrow
+const block = (a, b, cls, t, text = t, key = '') => { const at = pct(a), long = pct(b) - at; return long > 0 ? `<i${cls || b - a < 45 ? ` class="${cls}${b - a < 45 ? ' tiny' : ''}"` : ''} style="--at:${at}%;--long:${long}%" title="${esc(t)}"${key && ` data-bar="${key[0]}" data-at="${key[1]} ${a}"`}>${esc(text)}</i>` : ''; };
 function drawWeek() {
-  $('week').innerHTML = V.days.map(d => {
-    const note = d.clash ? '<span class="clash">Doesn’t fit</span>' : d.past ? (d.min ? dur(d.min) : '') : [d.min ? dur(d.min) : 'No riding', d.start != null ? hm(d.start) : '', d.strength ? 'strength ' + hm(d.strength.start) : '', d.locked ? 'fixed by you' : ''].filter(Boolean).join(', ');
-    const on = open && d.date === sel;
-    return `<div class="day${d.date === sel ? ' sel' : ''}${d.today ? ' now' : ''}" data-day="${d.date}"><button class="pick" id="day-${d.date}" data-pick="${d.date}" aria-expanded="${on}"${d.past || !d.min || d.fixed ? '' : ' draggable="true"'}><span class="dn">${d.day.slice(0, 3)}<br>${day(d.date).getDate()}</span><span><strong>${esc(d.name)}</strong><span class="small">${note}</span></span><span class="track">${d.events.filter(e => !e.allDay).map(e => block(e.start, e.end, '', e.title)).join('')}${d.rides.map(r => block(r.start, r.start + r.min, r.hard ? 'h' : 's', r.name)).join('')}${d.start != null ? block(d.start, d.start + d.min, d.hard ? 'h' : 's', d.name) : ''}${d.strength ? block(d.strength.start, d.strength.start + d.strength.min, 'w', 'Strength') : ''}</span></button>${on ? editor(d) : ''}</div>`;
+  const spots = new Map([...$('week').querySelectorAll('[data-bar]')].map(b => [b.dataset.bar, { at: b.dataset.at, ...b.getBoundingClientRect().toJSON() }])), same = $('week').dataset.week === week, count = {};
+  $('week').dataset.week = week;
+  $('week').innerHTML = '<div class="axis" aria-hidden="true"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>' + V.days.map(d => {
+    const note = d.clash ? '<span class="clash">Doesn’t fit</span>' : d.past ? (d.min ? dur(d.min) : '') : [d.min ? dur(d.min).replaceAll(' ', '\u00a0') + (d.start != null ? ' at\u00a0' + hm(d.start) : '') : '', d.strength ? 'Strength at\u00a0' + hm(d.strength.start) : '', d.locked ? 'Fixed by you' : ''].filter(Boolean).join('<br>');
+    const on = open && d.date === sel, key = [d.kind + (count[d.kind] = (count[d.kind] ?? 0) + 1), d.date];
+    return `<div class="day${d.date === sel ? ' sel' : ''}${d.today ? ' now' : ''}" data-day="${d.date}"><button class="pick" id="day-${d.date}" data-pick="${d.date}" aria-expanded="${on}"${d.today ? ' aria-current="date"' : ''}${d.past || !d.min || d.fixed ? '' : ' draggable="true"'}><span class="head"><span class="dn">${d.day.slice(0, 3)}<span>${day(d.date).getDate()}</span></span><span class="what"><strong>${esc(d.name)}</strong><span class="small">${note}</span></span></span><span class="track">${d.events.filter(e => !e.allDay).map(e => block(e.start, e.end, '', e.title)).join('')}${d.rides.map(r => block(r.start, r.start + r.min, r.hard ? 'h' : 's', r.name, hm(r.start))).join('')}${d.start != null ? block(d.start, d.start + d.min, d.hard ? 'h' : 's', d.name, hm(d.start), key) : ''}${d.strength ? block(d.strength.start, d.strength.start + d.strength.min, 'w', 'Strength') : ''}</span></button></div>${on ? editor(d) : ''}`;
   }).join('');
+  if (!same || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  for (const b of $('week').querySelectorAll('[data-bar]')) { // rides slide to their new place
+    const old = spots.get(b.dataset.bar), now = b.getBoundingClientRect(), x = old && old.left - now.left, y = old && old.top - now.top;
+    if (old?.width && old.at !== b.dataset.at) b.animate([{ transform: `translate(${x}px,${y}px)`, zIndex: 2 }, { transform: 'none', zIndex: 2 }], { duration: 600, easing: 'cubic-bezier(.3,1,.4,1)' });
+  }
 }
 function editor(d) {
   const later = d.date >= V.today, times = [];
@@ -85,7 +109,7 @@ function editor(d) {
 ${d.min ? `<label>Start<br><select id="start" data-act="start"><option value="">Best gap${d.start != null && d.wanted == null ? ', ' + hm(d.start) : ''}</option>${times.map(t => `<option value="${hm(t)}"${d.wanted === t ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>` : ''}
 ${d.min && swaps.length ? `<label>Swap with<br><select id="move" data-act="move"><option value="">Choose a day</option>${swaps.map(x => `<option value="${x.date}">${x.day}</option>`).join('')}</select></label>` : ''}</div>
 <div class="row">${d.min ? `<button id="less" data-act="less"${d.min <= 20 ? ' disabled' : ''}>15 min shorter</button><button id="more" data-act="more"${d.min >= 420 ? ' disabled' : ''}>15 min longer</button><button id="skip" data-act="skip">Rest instead</button>` : ''}${d.locked ? '<button id="free" data-act="free">Let the plan decide</button>' : '<button id="keep" data-act="keep">Keep this fixed</button>'}${d.strength ? '<button id="nostr" data-act="nostr">Move strength elsewhere</button>' : d.noStrength ? '<button id="str" data-act="str">Allow strength here</button>' : ''}${d.steps.length ? '<button id="take-day" data-take>Send it to a device</button>' : ''}</div>`;
-  return `<div class="edit">${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label><button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
+  return `<div class="edit"><h3>${show(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label><button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
 ${later ? `<form id="addev"><label for="evt">Add a commitment<input id="evt" maxlength="80" placeholder="Exam" required></label><label for="eva">From<input id="eva" type="time" value="18:00" required></label><label for="evb">To<input id="evb" type="time" value="19:00" required></label><button>Add</button><label class="tick" style="grid-column:1/-1"><input id="evh" type="checkbox"><span>It will be draining, so keep the riding easy</span></label></form>` : ''}</div>`;
 }
 const PHASE = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
@@ -94,7 +118,7 @@ function drawSeason() {
   const top = Math.max(...s.weeks.map(w => w.hours)), now = s.weeks[0];
   $('seasonname').textContent = 'The way to ' + s.name;
   $('seasontext').textContent = `${V.goals.find(g => g.type === 'event' && g.date === s.date).progress}. You are in the ${PHASE[now.phase].toLowerCase()} phase${now.easy ? ', in an easier week' : ''}, aiming for about ${now.hours} hours${now.left === 0 ? ' plus the event' : ''}. Every fourth week is easier.`;
-  $('season').innerHTML = s.weeks.map((w, i) => `<li class="${i ? '' : 'on'}${w.easy ? ' easy' : ''}" title="${show(w.monday, { day: 'numeric', month: 'short' })}: ${PHASE[w.phase]}, ${w.hours} hours${w.easy ? ', easier' : ''}"><i style="height:${w.hours / top * 105}px"></i><span>${!i || s.weeks[i - 1].phase !== w.phase ? PHASE[w.phase] : ''}</span></li>`).join('');
+  $('season').innerHTML = s.weeks.map((w, i) => `<li class="${i ? '' : 'on'}${w.easy ? ' easy' : ''}" title="${show(w.monday, { day: 'numeric', month: 'short' })}: ${PHASE[w.phase]}, ${w.hours} hours${w.easy ? ', easier' : ''}"><i style="height:${w.hours / top * 128}px"></i><span>${!i || s.weeks[i - 1].phase !== w.phase ? PHASE[w.phase] : ''}</span></li>`).join('');
 }
 function goals() {
   const typing = $('goals').contains(document.activeElement) && document.activeElement.matches('input');
@@ -185,11 +209,11 @@ function drawTrends() {
   $('formtext').textContent = !last ? 'Import some rides and this fills in.' : `Fitness ${Math.round(last.fitness)}, fatigue ${Math.round(last.fatigue)}, form ${t.form > 0 ? '+' : ''}${t.form}. ${t.form < -25 ? 'You are carrying a lot of fatigue.' : t.form < -5 ? 'You are carrying some fatigue.' : t.form <= 10 ? 'You are balanced.' : 'You are fresh.'}${t.history < 42 ? ' These need about six weeks of rides to settle.' : ''}`;
   chart('c-fit', s.map(x => x.date), [{ name: 'Fitness', color: 'var(--c1)', data: s.map(x => x.fitness) }, { name: 'Fatigue', color: 'var(--c2)', data: s.map(x => x.fatigue) }], '');
   const dates = t.days.map(d => d.date), a = mean('sleep', 7), b = mean('sleep', 60), c = mean('hrv', 7), d = mean('hrv', 60);
-  $('sleeptext').textContent = a == null ? 'From your check-ins, or from a connected service.' : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.`;
-  $('hrvtext').textContent = c == null ? 'Comes from Garmin, Polar or WHOOP.' : `${t.hrvFrom}: ${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
+  $('sleeptext').textContent = a == null ? 'From your check-ins, or from a connected service.' + (t.sleepFrom.length ? ` Includes nights from ${t.sleepFrom.join(' and ')}.` : '') : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.${t.sleepFrom.length ? ` Includes nights from ${t.sleepFrom.join(' and ')}.` : ''}`;
+  $('hrvtext').textContent = c == null ? (t.hrvFrom ? `From ${t.hrvFrom}, with no nights this week.` : 'Comes from Garmin, Polar or WHOOP.') : `${t.hrvFrom}: ${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
   chart('c-sleep', dates, [{ name: 'Sleep', color: 'var(--c1)', data: t.days.map(d => d.sleep) }], ' h'); chart('c-hrv', dates, [{ name: 'HRV', color: 'var(--c1)', data: t.days.map(d => d.hrv) }], ' ms', false);
   const up = e && (!t.ftp.now || Math.abs(e.watts - t.ftp.now) >= Math.max(4, t.ftp.now * .02));
-  $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}. <a href="#science-ftp">How close is it?</a> ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
+  $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}${e.by ? ', recorded by ' + e.by : ''}. <a href="#science-ftp">How close is it?</a> ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
 }
 let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (T && !$('v-trends').hidden) drawTrends(); }, 150); });
 const trends = () => run(async () => { T = await api('trends', { method: 'GET' }); drawTrends(); });
@@ -322,8 +346,7 @@ async function sync(id) {
 async function watch(path) { toast('Reading the rides in that folder…'); const s = await settings('folders', { body: { path } }); if (s) { $('d-path').value = ''; toast('Folder added.'); } }
 document.addEventListener('change', async e => {
   const t = e.target, D = t.dataset;
-  if (t.id === 'sleep') change({ op: 'checkin', sleep: +t.value });
-  else if (t.name === 'hrv' || t.name === 'legs') change({ op: 'checkin', [t.name]: t.value });
+  if (t.id === 'sleep' || t.name === 'hrv' || t.name === 'legs') { if (sel !== V.today) { sel = V.today; open = false; } change({ op: 'checkin', [t.name || t.id]: t.id === 'sleep' ? +t.value : t.value }); } // back to today, where the lines show what it did
   else if (D.goal) change({ op: 'update_goal', id: D.goal, [D.f]: D.f === 'flat' ? !!t.value : t.value }).then(() => { const g = V.goals.find(g => g.id === D.goal); if (g && D.f !== 'flat') t.value = g[D.f]; });
   else if (D.act === 'kind') change({ op: 'set_session', date: sel, kind: t.value });
   else if (D.act === 'start') pin(picked(), { start: t.value });
@@ -376,7 +399,7 @@ document.addEventListener('submit', async e => {
 
 let from = null;
 const over = d => document.querySelectorAll('.day').forEach(x => x.classList.toggle('over', x === d));
-$('week').addEventListener('dragstart', e => { const p = e.target.closest?.('.pick'); if (p) { from = p.dataset.pick; e.dataTransfer.setData('text/plain', from); e.dataTransfer.effectAllowed = 'move'; } });
+$('week').addEventListener('dragstart', e => { const p = e.target.closest?.('.pick'); if (p) { from = p.dataset.pick; e.dataTransfer.setData('text/plain', from); e.dataTransfer.effectAllowed = 'move'; const bar = p.querySelector('[data-bar]'); if (bar) e.dataTransfer.setDragImage(bar, 12, 12); } });
 $('week').addEventListener('dragover', e => { const d = e.target.closest('.day'), x = d && V.days.find(v => v.date === d.dataset.day); if (from && x && !x.past && !x.fixed) { e.preventDefault(); over(d); } else over(null); });
 $('week').addEventListener('drop', e => { const d = e.target.closest('.day'); e.preventDefault(); if (from && d) swap(from, d.dataset.day); from = null; });
 $('week').addEventListener('dragend', () => { from = null; over(null); });
