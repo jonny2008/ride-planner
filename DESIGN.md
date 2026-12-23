@@ -2,7 +2,7 @@
 
 One look for the website (`site/`), the Windows app (`public/`) and the iPhone app (`ios/`). Johnny chose it on 23 December 2026: calm and light, with thin lines that show why today's session was picked. [The mock-ups](https://claude.ai/artifact/KRgNndXstZvQYKrqjqYtK3) are private to Johnny. The bottom row is the chosen one.
 
-The website has it now. The apps get it next, each in its own change.
+The website and the Windows app have it now. The iPhone app gets it next, in its own change.
 
 ## The idea
 

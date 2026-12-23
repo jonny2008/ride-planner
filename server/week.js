@@ -29,7 +29,7 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
       return { events: all.filter(e => !e.ignore), ignored: all.filter(e => e.ignore).length, done: older.filter(r => r.date === date).reverse(), rain: !!w?.rain, ice: !!w?.ice, forecast: !!w, ...sunTimes(E.parseDate(date), p.lat ?? LONDON.lat, p.lon ?? LONDON.lon) };
     }),
   };
-  return { week, load, from: { sleep: own.sleep == null ? nameOf(night.sleepFrom) : null, hrv: own.hrv == null && night.hrv ? nameOf(night.hrvFrom) : null } };
+  return { week, load, from: { sleep: own.sleep == null ? nameOf(night.sleepFrom) : null, hrv: own.hrv == null && night.hrv ? nameOf(night.hrvFrom) : null, load: [...new Set(rides.filter(r => r.date >= E.addDays(today, -35)).map(r => nameOf(r.source)))].filter(Boolean).join(' and ') || null } };
 }
 
 export function view(store, state, monday, opts) {
