@@ -5,8 +5,10 @@ import UserNotifications
 /// What the screens show, and the one place they send changes to.
 @MainActor @Observable
 final class AppModel {
-    private(set) var plan: PlanView?
+    private(set) var plan: PlanView? { didSet { followLinks() } }
     private(set) var rides: RideList?
+    /// What today's session hangs on. Nil when there is nothing to explain.
+    private(set) var links: [Connection]?
     private(set) var trends: Trends?
     private(set) var settings: AppSettings?
     private(set) var science: Science?
@@ -27,6 +29,8 @@ final class AppModel {
     private let calendar = PhoneCalendar()
     private var chat: Task<Void, Never>?
     private var watching = false
+    private var linking: Task<Void, Never>?
+    private var linked: Int?
 
     // MARK: - Starting
 
@@ -93,6 +97,19 @@ final class AppModel {
         await attempt {
             plan = try await send("GET", "/api/view" + (week.map { "?week=\($0)" } ?? ""))
             await planReminders()
+        }
+    }
+    /// The lines plan today again for each unusual input, which takes a moment on a phone, so they follow the plan instead of holding it up.
+    private func followLinks() {
+        guard let plan, plan.thisWeek else { return }
+        linking?.cancel()
+        guard let ref = plan.links?.ref else { links = nil; return }
+        guard ref != linked else { return }
+        linking = Task {
+            struct Answer: Decodable { let links: [Connection]? }
+            try? await Task.sleep(for: .milliseconds(80))
+            guard !Task.isCancelled, let answer: Answer = try? await send("GET", "/phone/links?ref=\(ref)"), !Task.isCancelled else { return }
+            links = answer.links; linked = ref
         }
     }
     func comeBack() async {
@@ -236,7 +253,7 @@ final class AppModel {
             UNUserNotificationCenter.current().removeAllDeliveredNotifications()
             for key in ["aiAgreed", "skippedCalendars", Reminders.onKey, Reminders.timeKey] { UserDefaults.standard.removeObject(forKey: key) }
             draft = ""; chatProblem = nil
-            rides = nil; trends = nil; settings = nil; tab = .today
+            rides = nil; trends = nil; settings = nil; links = nil; tab = .today
             await load()
         }
     }

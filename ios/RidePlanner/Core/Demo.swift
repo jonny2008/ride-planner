@@ -19,6 +19,13 @@ enum Demo {
         for n in 1...30 where n % 7 != 0 && n % 3 != 0 { _ = await model.addRide(["name": n % 4 == 0 ? "Hill loop" : "Morning loop", "date": Dates.add(-n, to: today), "time": "07:30", "min": 50 + n * 7 % 60, "km": Double(20 + n), "effort": n % 4 == 0 ? "hard" : "steady"]) }
         model.dismissChanged()
         await check(model)
+        if screen == "tired" { // a bad night, with the lines timed the way an iPhone runs them
+            await model.change(Op("checkin", ["sleep": 4.5, "legs": "heavy"]))
+            struct Answer: Decodable { let links: [Connection]? }
+            let clock = ContinuousClock(); var answer: Answer?
+            let took = await clock.measure { answer = try? await model.send("GET", "/phone/links?ref=\(model.plan?.links?.ref ?? 0)") }
+            print("DEMO lines took", took, answer?.links?.contains(where: \.turned) == true ? "ok" : "FAIL")
+        }
         model.tab = AppTab(rawValue: screen) ?? .today
         if screen == "chat" {
             model.tab = .coach

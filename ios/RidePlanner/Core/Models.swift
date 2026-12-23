@@ -4,11 +4,15 @@ import Foundation
 
 struct PlanView: Decodable {
     var monday: String, today: String, thisWeek: Bool
-    var check: Check, load: Load, sum: Sum
+    var check: Check, load: Load, sum: Sum, links: LinesRef?
     var days: [Day], goals: [Goal], season: Season?, verdict: Verdict?, profile: Profile
     var setup: Bool, canUndo: Bool, ai: Bool, aiName: String
     var withheld: [String], messages: [Message], changed: [Change]?
 }
+/// One input behind today's session. `turned` is true when it really changed the session.
+struct Connection: Decodable, Identifiable, Equatable { var id: String; var name: String; var text: String; var turned: Bool }
+/// Stands in for the connections until they are asked for. See ios/core/shims/engine.js.
+struct LinesRef: Decodable { var ref: Int }
 struct Check: Decodable { var sleep: Double?; var hrv: String?; var legs: String?; var score: Int?; var from: Origin }
 struct Origin: Decodable { var sleep: String?; var hrv: String? }
 struct Load: Decodable { var week: Int; var usual: Int; var state: String? }

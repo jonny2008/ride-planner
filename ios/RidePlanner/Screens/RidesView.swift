@@ -9,13 +9,13 @@ struct RidesView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Page {
                 if let list = model.rides {
                     if list.rides.isEmpty {
-                        ContentUnavailableView { Label("No rides yet", systemImage: "bicycle") } description: { Text("Connect Garmin in Settings, import ride files or add one by hand.") } actions: { Button("Add a ride") { adding = true }.buttonStyle(.borderedProminent) }
+                        ContentUnavailableView { Label("No rides yet", systemImage: "bicycle") } description: { Text("Connect Garmin in Settings, import ride files or add one by hand.") } actions: { Button("Add a ride") { adding = true }.buttonStyle(.filled) }
                     } else {
                         if let trends = model.trends { TrendSections(trends: trends) }
-                        Section("Rides") { ForEach(list.rides.prefix(200)) { row($0) } }
+                        Section(header: Heading("Rides")) { ForEach(list.rides.prefix(200)) { row($0) } }
                     }
                 } else { ProgressView().frame(maxWidth: .infinity) }
             }
@@ -37,18 +37,18 @@ struct RidesView: View {
 
     private func row(_ ride: Ride) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) { Text(ride.name).fontWeight(.semibold); Spacer(); Text(Dates.short(ride.date)).font(.subheadline).foregroundStyle(.secondary) }
-            Text([["garmin": "Garmin", "intervals": "intervals.icu", "polar": "Polar"][ride.source], Clock.length(ride.min), ride.km.map { "\(GoalText.number($0)) km" }, "load \(ride.load) from \(ride.by)", ride.bike ? nil : "not a ride"].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) { Text(ride.name).font(.strong); Spacer(); Text(Dates.short(ride.date)).font(.small).foregroundStyle(Color.mute) }
+            Text([["garmin": "Garmin", "intervals": "intervals.icu", "polar": "Polar"][ride.source], Clock.length(ride.min), ride.km.map { "\(GoalText.number($0)) km" }, "load \(ride.load) from \(ride.by)", ride.bike ? nil : "not a ride"].compactMap { $0 }.joined(separator: ", ")).font(.small).foregroundStyle(Color.mute)
             if let review = ride.review {
-                if !review.isEmpty { Text(review).font(.subheadline) }
+                if !review.isEmpty { Text(review).font(.small) }
                 Picker("How it felt", selection: Binding(get: { ride.effort ?? "" }, set: { effort in Task { await model.rate(ride, effort) } })) {
                     if ride.effort == nil { Text("Not set").tag("") }
                     Text("Easy").tag("easy"); Text("Steady").tag("steady"); Text("Hard").tag("hard")
                 }
-                .font(.subheadline)
+                .font(.small)
             }
         }
-        .swipeActions { Button("Remove", role: .destructive) { Task { await model.remove(ride) } } }
+        .swipeActions { Button("Remove", role: .destructive) { Task { await model.remove(ride) } }.tint(.hard) }
     }
 }
 
@@ -65,15 +65,15 @@ private struct TrendSections: View {
             }
         }
         if trends.series.count > 6 {
-            Section("Fitness and fatigue") {
+            Section(header: Heading("Fitness and fatigue")) {
                 Chart(trends.series) { point in
                     LineMark(x: .value("Day", Dates.date(point.date)), y: .value("Load", point.fitness), series: .value("Line", "Fitness")).foregroundStyle(by: .value("Line", "Fitness"))
                     LineMark(x: .value("Day", Dates.date(point.date)), y: .value("Load", point.fatigue), series: .value("Line", "Fatigue")).foregroundStyle(by: .value("Line", "Fatigue"))
                 }
-                .chartForegroundStyleScale(["Fitness": Color.fitness, "Fatigue": Color.fatigue])
+                .chartForegroundStyleScale(["Fitness": Color.ink, "Fatigue": Color.second])
                 .frame(height: 170).padding(.vertical, 6)
-                Text(trends.history < 42 ? "This needs six weeks of rides before it means much. You have \(many(trends.history, "day"))." : "Form is \(trends.form ?? 0). Below zero means you are carrying fatigue.").font(.footnote).foregroundStyle(.secondary)
-                NavigationLink("What these can and can’t tell you") { TopicView(id: "load") }.font(.subheadline)
+                Text(trends.history < 42 ? "This needs six weeks of rides before it means much. You have \(many(trends.history, "day"))." : "Form is \(trends.form ?? 0). Below zero means you are carrying fatigue.").font(.note).foregroundStyle(Color.mute)
+                NavigationLink("What these can and can’t tell you") { TopicView(id: "load") }.font(.small)
             }
         }
         nights("Sleep", "Hours", trends.days.filter { $0.sleep != nil }, \.sleep, note: nil)
@@ -81,10 +81,10 @@ private struct TrendSections: View {
     }
     @ViewBuilder private func nights(_ title: String, _ unit: String, _ days: [Trends.Night], _ value: KeyPath<Trends.Night, Double?>, note: String?) -> some View {
         if days.count > 6 {
-            Section(title) {
-                Chart(days) { PointMark(x: .value("Night", Dates.date($0.date)), y: .value(unit, $0[keyPath: value] ?? 0)).foregroundStyle(Color.fitness).symbolSize(24) }
+            Section(header: Heading(title)) {
+                Chart(days) { PointMark(x: .value("Night", Dates.date($0.date)), y: .value(unit, $0[keyPath: value] ?? 0)).foregroundStyle(Color.ink).symbolSize(24) }
                     .chartYScale(domain: .automatic(includesZero: false)).chartYAxisLabel(unit).frame(height: 130).padding(.vertical, 6)
-                if let note { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                if let note { Text(note).font(.note).foregroundStyle(Color.mute) }
             }
         }
     }
@@ -102,7 +102,7 @@ private struct NewRide: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Page {
                 TextField("Name", text: $name)
                 DatePicker("Started", selection: $when, in: ...Date.now)
                 Stepper(value: $minutes, in: 5...1440, step: 5) { LabeledContent("Time", value: Clock.length(minutes)) }

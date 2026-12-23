@@ -91,6 +91,8 @@ test('Garmin data reaches an AI only after the switch is on, and never one that 
   const chat = async () => { await p.call('POST', '/api/chat', { text: 'How am I doing?' }); return p.sent.findLast(r => /completions/.test(r.url)).body; };
   let body = await chat();
   assert.ok(!body.includes('Secret Garmin loop') && !body.includes('4.3'));
+  const lines = await p.call('GET', '/phone/links?ref=' + (await p.call('GET', '/api/view')).links.ref); // the rider still sees their own
+  assert.equal(lines.links.find(l => l.id === 'sleep').text, '4.3 hours');
   await p.call('POST', '/api/sources/garmin/ai', { on: true });
   body = await chat();
   assert.ok(body.includes('Secret Garmin loop') && body.includes('4.3'));
@@ -116,6 +118,7 @@ test('a suggestion changes nothing until it is applied', async () => {
   await p.call('POST', '/api/ai', { provider: 'groq', key: 'made-up-groq-key' });
   const v = await p.call('POST', '/api/chat', { week: next, text: 'I need Tuesday off' }), m = v.messages.at(-1);
   assert.equal(m.text, 'Résumé: rest.'); assert.equal(m.state, 'open'); assert.ok(!v.days[1].locked);
+  assert.ok((await p.call('GET', '/phone/links?ref=' + (await p.call('GET', '/api/view')).links.ref)).links.length, 'an open suggestion leaves the lines alone');
   assert.ok((await p.call('POST', '/api/chat/' + m.id, { week: next, use: true })).days[1].locked);
 });
 
@@ -161,6 +164,18 @@ test('what came from a service stays marked when a file is brought in, and unmar
   assert.ok(!(await seen({ plan: plan({ ftpFrom: [{ source: 'garmin' }] }), rides: [ride], nights: [] })).includes('287'));
   const own = await seen({ plan: plan(), rides: [], nights: [] });
   for (const s of ['287', '4.3', 'Secret goal']) assert.ok(own.includes(s), s);
+});
+
+test('the connection lines follow the plan, and match what the computer version says', async () => {
+  const p = phone(); await p.setup();
+  await p.call('POST', '/api/change', { changes: [{ op: 'checkin', sleep: 4.5, legs: 'heavy' }] });
+  assert.equal((await p.call('GET', '/api/view?week=' + next)).links, null);
+  const { ref } = (await p.call('GET', '/api/view')).links;
+  await p.call('POST', '/api/change', { changes: [{ op: 'checkin', sleep: 8 }] }); // a later plan doesn't change what belongs to this one
+  const { links } = await p.call('GET', '/phone/links?ref=' + ref);
+  assert.deepEqual(links.map(l => l.id), ['calendar', 'sleep', 'legs']);
+  assert.ok(links.every(l => l.name && l.text && typeof l.turned === 'boolean'));
+  assert.equal(links[1].text, '4.5 hours');
 });
 
 test('the Science page has everything the phone shows, and each reason’s link leads to a topic', async () => {
