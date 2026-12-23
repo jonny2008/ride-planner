@@ -100,6 +100,17 @@ test('Garmin data reaches an AI only after the switch is on, and never one that 
   assert.ok(!body.includes('Secret Garmin loop') && !body.includes('4.3'));
 });
 
+test('an FTP estimate from Garmin rides stays out of the AI while Garmin is off', async () => {
+  const net = r => /activities\/search/.test(r.url) ? { status: 200, text: JSON.stringify([{ activityId: 8, activityName: 'Test', activityType: { typeKey: 'cycling' }, startTimeLocal: E.addDays(today, -1) + ' 09:00:00', duration: 3600, maxAvgPower_1200: 300 }]) } : services(r);
+  const p = phone({ net }); await p.setup();
+  await p.call('POST', '/api/sources/garmin', { key: 'made-up-garmin-key' }); await p.call('POST', '/api/sources/garmin/sync');
+  assert.equal((await p.call('GET', '/api/trends')).ftp.estimate.watts, 285);
+  assert.equal((await p.call('POST', '/api/estimate', { week: monday })).profile.ftp, 285);
+  await p.call('POST', '/api/ai', { provider: 'groq', key: 'made-up-groq-key' });
+  await p.call('POST', '/api/chat', { text: 'Hello' });
+  assert.ok(!p.sent.findLast(r => /completions/.test(r.url)).body.includes('285'));
+});
+
 test('a suggestion changes nothing until it is applied', async () => {
   const p = phone({ net: services }); await p.setup();
   await p.call('POST', '/api/ai', { provider: 'groq', key: 'made-up-groq-key' });

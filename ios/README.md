@@ -41,3 +41,5 @@ open ios/RidePlanner.xcodeproj                 # on a Mac, after the line above
 ```
 
 The workflow also runs the app in a simulator with made-up data (`Core/Demo.swift`, left out of the installed app) and keeps pictures of each screen in `pictures.zip`.
+
+The iPhone app has its own version number, in `core/package.json` and in the Xcode project (`MARKETING_VERSION`).
