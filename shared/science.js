@@ -110,8 +110,22 @@ export const TOPICS = [
     sources: [],
   },
   {
+    id: 'indoor', title: 'Riding indoors', level: 'some', who: 'Cyclists and triathletes',
+    does: 'When the weather or the dark gets in the way and you can ride indoors, the session moves inside with the same targets. Steady and long rides stop at the longest you want to ride indoors, 2 hours unless you change it.',
+    found: 'Twenty cyclists rode a hard 20 minutes just as well inside as outside. In 43 triathletes, FTP was the same on average, but some were clearly better in one place than the other. In 12 riders asked to hold the same effort for 40 km, power was about a fifth lower indoors, with no wind to cool the skin.',
+    unsure: 'So the watts carry over for many people, but not for everyone. If indoor sessions feel too hard, use a fan and go by effort. We found no good study of how long an indoor ride should be, or how much outdoor time it replaces, so the 2 hours is our own choice.',
+    sources: [doi('Jeffries and others', 2019, 'Hard 20 minutes, indoors and outdoors', '10.1123/ijspp.2018-0539'), doi('Kowalski and others', 2024, 'FTP indoors and outdoors in triathletes', '10.23736/S0022-4707.24.15921-X'), doi('Mieras and others', 2014, 'The same effort in a lab and outdoors', '10.1519/JSC.0000000000000384')],
+  },
+  {
+    id: 'commute', title: 'Riding to work or university', level: 'some', who: 'Healthy adults, not trained cyclists',
+    does: 'If you ride there and back, those minutes count as easy riding towards your weekly hours, so the plan adds less on top. A day with only that ride still counts as a day off. Trips in weather you wouldn’t ride in are left out.',
+    found: 'In a trial of 48 adults, at least 20 minutes of cycling to work a day for eight weeks improved fitness. A trial of 26 adults cycling about two and a half hours a week for ten weeks also found an improvement.',
+    unsure: 'The people in both trials weren’t training for cycling, so it may do less if you already ride a lot. Counting it as easy riding, and still calling that day a day off, are our choices. If you ride there hard, record it, and it counts as it was.',
+    sources: [doi('Møller and others', 2011, 'Eight weeks of cycling to work', '10.1016/j.ypmed.2011.06.007'), doi('Novis and others', 2025, 'Ten weeks of cycling to work', '10.1002/ejsc.12289')],
+  },
+  {
     id: 'calendar', title: 'Calendar, weather and daylight', level: 'ours', who: null,
-    does: 'Rides go in free gaps with 30 minutes kept clear on each side of a commitment. Rain, ice and darkness move rides indoors if you have a trainer. Missed rides aren’t all squeezed into the days left.',
+    does: 'Rides go in free gaps with 30 minutes kept clear on each side of a commitment. Travel to anything away from home is kept free too, and with less than two hours at home in between, you are taken to stay out. For the next few days the forecast is read hour by hour, so a ride can go in the dry part of a day. Rain, snow, ice, thunderstorms, gusts of 60 km/h and darkness move rides indoors if you can ride there. If you can’t, the plan avoids everything but rain and the dark. Missed rides aren’t all squeezed into the days left.',
     found: null,
     unsure: 'These rules are about fitting riding into your life, so we made them ourselves.',
     sources: [],

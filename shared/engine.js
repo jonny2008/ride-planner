@@ -4,7 +4,8 @@
 // anywhere (Garmin, a file import, another service) without changing the rules:
 //   { dates[7], today: index or -1 (future week) or 7 (past week), now: minutes,
 //     check: {sleep,hrv,legs}|null, load: 'light'|'usual'|'heavy'|null, longest: minutes of the longest ride in the last 30 days, or null,
-//     profile, goals[], locks{date}, days[7]: {events[], done[], rain, ice, dawn, dusk} }
+//     profile, goals[], locks{date}, days[7]: {events[], done[], rain, ice, sky[24]|null, dawn, dusk} }
+//   An event with `away` needs travelling to. `sky` says what is wrong with riding outside in each hour, or '' when nothing is.
 // The evidence behind each rule, and which parts are our own judgement, is in science.js. Change the two together.
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const GAP = 30; // minutes kept free on each side of a commitment
@@ -19,12 +20,14 @@ export const KINDS = {
   long: { name: 'Long ride', min: 180 },
   event: { name: 'Event day', min: 240, fixed: true }, // placed by an event goal, never picked by hand
 };
+export const INDOOR_MAX = 120; // the longest a ride is planned for indoors, until the rider says otherwise
 export const GOAL_LIMITS = { hours: [1, 25], ftp: [80, 500], rest: [0, 5], long: [1, 8], strength: [1, 3] };
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.round(m % 60)).padStart(2, '0');
 export const toMin = t => { const m = /^(\d{1,2}):(\d\d)$/.exec(t || ''); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
 export const dur = m => m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : '');
+export const titleKey = t => String(t ?? '').trim().toLowerCase().slice(0, 120); // how the plan remembers which events are away from home
 export const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 // Dates travel as YYYY-MM-DD in the rider's own time zone.
@@ -54,11 +57,52 @@ export function readiness(week) {
   return Math.round(clamp(score + ({ light: 4, heavy: -12 }[week.load] ?? 0), 0, c.sleep != null && c.sleep < 6 ? 64 : 100)); // a short night always holds hard work back
 }
 
+// ---- Weather. Limits are our own judgement: rain counts from .5 mm an hour, or .2 when the rider only wants dry roads.
+const RAIN = { none: .2, light: .5, any: Infinity };
+export function skyOf(hours, profile) { // hours: [{ mm, temp, gust, code }], for the hour that starts then
+  return hours?.map(({ mm, temp, gust, code }) => code >= 95 ? 'storm' : [56, 57, 66, 67].includes(code) || temp != null && temp <= 1 ? 'ice' : [71, 73, 75, 77, 85, 86].includes(code) ? 'snow' : gust >= 60 ? 'wind' : mm >= RAIN[profile.wet ?? 'light'] ? 'rain' : '') ?? null;
+}
+const WORST = ['storm', 'ice', 'snow', 'wind', 'rain'];
+function skyAt(week, i, from, to) {
+  const { sky, rain, ice } = week.days[i];
+  if (!sky) return ice ? 'ice' : rain && week.profile.wet !== 'any' ? 'rain' : '';
+  const here = sky.slice(Math.floor(from / 60), Math.ceil(to / 60));
+  return WORST.find(k => here.includes(k)) ?? '';
+}
+// The weather that gets in the way on a day, between 06:00 and 22:00: { kind, when }, or null.
+function skyOver(week, i, kind = skyAt(week, i, 360, 1320)) {
+  const { sky } = week.days[i];
+  if (!kind) return null;
+  if (!sky) return { kind, when: '' };
+  const hit = sky.map((k, h) => k === kind && h >= 6 && h < 22 ? h : -1).filter(h => h >= 0), a = hit[0], z = hit.at(-1) + 1;
+  return { kind, when: hit.length >= 12 ? ' for most of the day' : hit.length === z - a ? ` from ${hm(a * 60)} to ${hm(z * 60)}` : ' on and off' };
+}
+const skyLine = ({ kind, when }) => ({ storm: 'Thunderstorms are forecast', ice: 'It could be icy', snow: 'Snow is forecast', wind: 'Strong gusts are forecast', rain: 'Rain is forecast' })[kind] + when;
+const SKY = { storm: 'Thunderstorms', ice: 'Could be icy', snow: 'Snow', wind: 'Strong gusts', rain: 'Rain' };
+
+// ---- Getting to work or university and back. One trip covers everything that is close together,
+// and with two hours or more at home in between it is two trips.
+export function trips(week, i) {
+  const t = week.profile.travel, out = [];
+  if (!t) return out;
+  for (const e of week.days[i].events.filter(e => e.away && !e.allDay).sort((a, b) => a.start - b.start)) {
+    const last = out.at(-1);
+    if (last && e.start - last.to < 2 * t + 120) last.to = Math.max(last.to, e.end); else out.push({ from: e.start, to: e.end });
+  }
+  const leg = (home, start, end) => { const bad = week.profile.cycleIn ? skyAt(week, i, start, end) : ''; return { home, start, end, ride: !!week.profile.cycleIn && !bad, bad }; };
+  return out.flatMap(({ from, to }) => [from > 0 && leg(false, Math.max(0, from - t), from), to < 1440 && leg(true, to, Math.min(1440, to + t))].filter(Boolean));
+}
+// A recorded ride that looks like the way there or back, so it doesn't stand in for the day's session.
+const isCommute = (week, i, r) => { const { travel: t, cycleIn } = week.profile; return !!(cycleIn && t && r.bike && !r.hard && r.min >= t * .5 && r.min <= t * 1.6 + 5 && trips(week, i).length); };
+const ownRides = (week, i) => week.days[i].done.filter(r => r.bike && !isCommute(week, i, r));
+const toCome = (week, i) => trips(week, i).filter(l => l.ride && (i > week.today || l.start >= week.now)).reduce((a, l) => a + l.end - l.start, 0);
+export const isOff = d => !d.min || !!d.off;
+
 function windows(week, i) {
   const p = week.profile;
   let at = i === week.today ? Math.max(p.earliest, week.now + GAP) : p.earliest;
   const out = [];
-  for (const e of [...week.days[i].events].sort((a, b) => a.start - b.start)) {
+  for (const e of [...week.days[i].events, ...trips(week, i)].sort((a, b) => a.start - b.start)) {
     if (e.start - GAP > at) out.push([at, Math.min(e.start - GAP, p.latest)]);
     at = Math.max(at, e.end + GAP);
   }
@@ -69,19 +113,20 @@ function windows(week, i) {
 // The best free start time for a session, or null when it does not fit.
 export function place(week, i, kind, min, wanted) {
   if (!min) return { start: null, inside: false, light: true, q: 0 };
-  const { dawn, dusk, rain, ice } = week.days[i], pref = week.profile.prefer;
+  const { dawn, dusk } = week.days[i], { prefer: pref, trainer, dark } = week.profile, always = trainer && week.profile.indoors;
   let best = null;
   for (const [a, b] of windows(week, i)) {
     for (let t = Math.ceil(a / 15) * 15; t + min <= b; t += 15) {
       if (wanted != null && t !== wanted) continue;
-      const light = t >= dawn && t + min <= dusk, out = light && !rain && !ice;
+      const light = t >= dawn && t + min <= dusk, bad = skyAt(week, i, t, t + min), out = (light || dark) && !bad;
       let q = -t / 400;
       if (pref === 'evening' && t < 960) q -= 4;
       if (pref === 'morning' && t > 720) q -= 4;
       if (t < 450) q -= 5;
       if (t + min > 1230) q -= 5;
-      if (!out) q -= kind === 'long' ? 20 : KINDS[kind].hard ? 1 : 5;
-      if (!best || q > best.q) best = { start: t, q, light, inside: !out && week.profile.trainer };
+      if (always) q -= kind === 'long' ? 4 : 0;
+      else if (!out) q -= !trainer && bad && bad !== 'rain' ? 60 : kind === 'long' ? 20 : KINDS[kind].hard && (trainer || !bad) ? 1 : 5; // nobody without a trainer is sent out on ice
+      if (!best || q > best.q) best = { start: t, q, light, bad, inside: always || !out && trainer };
     }
   }
   return best;
@@ -139,19 +184,27 @@ export function brief(week) {
   };
 }
 
+// Where a session goes when it would be indoors for longer than the rider wants: a shorter one, which may even fit outside.
+function fit(week, i, kind, min) {
+  const p = place(week, i, kind, min), most = week.profile.indoorMax ?? INDOOR_MAX;
+  if (!p?.inside || min <= most) return p && { ...p, min };
+  if (kind === 'long' && most < 90) return null;
+  return { ...place(week, i, kind, most), min: most, cut: min };
+}
+
 const eve = (b, date) => b.next?.date === addDays(date, 1); // also when the event is on the Monday after
 
 // Tries every sensible week and keeps the best scoring one. A week takes well under a second.
 export function plan(week) {
   const b = brief(week), opts = [];
-  const doneDay = (d, i) => ({ i, date: week.dates[i], past: true, done: d.done, kind: d.done.some(r => r.hard && r.bike) ? 'hard' : null, min: d.done.filter(r => r.bike).reduce((a, r) => a + r.min, 0) });
+  const doneDay = (d, i) => ({ i, date: week.dates[i], past: true, done: d.done, kind: d.done.some(r => r.hard && r.bike) ? 'hard' : null, min: d.done.filter(r => r.bike).reduce((a, r) => a + r.min, 0), ...(d.done.some(r => r.bike) && !ownRides(week, i).length ? { off: true } : {}) });
   for (let i = b.from; i < 7; i++) {
     const day = week.days[i], base = { i, date: week.dates[i] };
-    if (i === week.today && day.done.some(r => r.bike)) { opts.push([{ ...doneDay(day, i), q: 0 }]); continue; }
+    if (i === week.today && ownRides(week, i).length) { opts.push([{ ...doneDay(day, i), q: 0 }]); continue; }
     const lock = week.locks[week.dates[i]];
     if (lock) {
       const p = place(week, i, lock.kind, lock.min, lock.start);
-      opts.push([{ ...base, kind: lock.kind, min: lock.min, start: p?.start ?? null, inside: !!p?.inside, light: p?.light ?? true, locked: true, wanted: lock.start ?? null, clash: !p, q: 0 }]);
+      opts.push([{ ...base, kind: lock.kind, min: lock.min, start: p?.start ?? null, inside: !!p?.inside, light: p?.light ?? true, bad: p?.bad ?? '', locked: true, wanted: lock.start ?? null, clash: !p, q: 0 }]);
       continue;
     }
     if (i === b.here) { opts.push([{ ...base, kind: 'event', min: 240, start: 540, light: true, q: 0 }]); continue; }
@@ -160,26 +213,26 @@ export function plan(week) {
     const list = [{ ...base, kind: 'rest', min: 0, start: null, light: true, q: worn ? 8 : 0 }];
     const tryKinds = [['recovery', 40], ['endurance', 60], ['endurance', 90], ...b.keys.map(k => [k, KINDS[k].min])];
     if (b.wantLong) tryKinds.push(['long', b.longMin]);
-    for (const [kind, min] of tryKinds) {
-      if (eve(b, week.dates[i]) && (min > 60 || KINDS[kind].hard)) continue; // the day before an event stays easy
-      const p = place(week, i, kind, min);
+    for (const [kind, ask] of tryKinds) {
+      if (eve(b, week.dates[i]) && (ask > 60 || KINDS[kind].hard)) continue; // the day before an event stays easy
+      const p = fit(week, i, kind, ask);
       if (!p) continue;
-      const hard = KINDS[kind].hard;
+      const min = p.min, hard = KINDS[kind].hard;
       let q = p.q / 2;
       if (hard || kind === 'long') {
         if (tired) q -= 10 + tired * 2;
         if (draining) q -= 16;
       }
       if (hard && i === week.today && b.r != null && b.r >= 70) q += 14; // use a good day while you have it
-      if (kind === 'long') q += (i > 4 ? 6 : -6) - (p.light ? 0 : 20) - (day.rain || day.ice ? 8 : 0);
+      if (kind === 'long') q += (i > 4 ? 6 : -6) - (p.light || p.inside || week.profile.dark ? 0 : 20) - (p.bad ? 8 : 0);
       if (kind === 'endurance' && worn) q -= (10 + worn) * min / 60;
       if (kind === 'recovery') q += worn ? 6 : -4;
-      list.push({ ...base, kind, min, start: p.start, inside: p.inside, light: p.light, q });
+      list.push({ ...base, kind, min, start: p.start, inside: p.inside, light: p.light, bad: p.bad, ...(p.cut ? { cut: p.cut } : {}), q });
     }
     opts.push(list);
   }
   const before = week.days.slice(0, b.from).map(doneDay);
-  const restDone = before.filter(d => !d.min).length, last = before.at(-1);
+  const restDone = before.filter(isOff).length, last = before.at(-1);
   let best = [], top = -Infinity;
   const cur = [];
   const go = (n, q, mins, hard, longs, rests, prev) => {
@@ -199,8 +252,14 @@ export function plan(week) {
       go(n + 1, q + o.q - p, mins + (o.past ? 0 : o.min), hard + (level === 2 && !o.past), longs + (level === 1), rests + !o.min, level);
     }
   };
-  go(0, 0, b.doneMin, 0, 0, restDone, last?.kind === 'hard' ? 2 : last?.min >= 150 ? 1 : 0);
+  const cycling = week.days.map((_, i) => i < b.from ? 0 : toCome(week, i)); // riding there and back counts towards the week's hours
+  go(0, 0, b.doneMin + cycling.reduce((a, m) => a + m, 0), 0, 0, restDone, last?.kind === 'hard' ? 2 : last?.min >= 150 ? 1 : 0);
   const days = [...before, ...best.map(({ q, ...d }) => d)];
+  for (const d of days) {
+    const legs = d.i < b.from ? [] : trips(week, d.i); if (!legs.length) continue;
+    const ridden = d.past ? 0 : week.days[d.i].done.filter(r => r.bike).reduce((a, r) => a + r.min, 0);
+    d.trips = legs; if (cycling[d.i] + ridden) d.commute = cycling[d.i] + ridden;
+  }
   addStrength(week, b, days);
   return { brief: b, days };
 }
@@ -323,16 +382,23 @@ export function reasons(week, P, i) {
   } else if (i === week.today + 1 && b.r != null && b.r < 65) out.push(['Recovery', 'You are tired today, so tomorrow is judged carefully too.', 'recovery']);
   out.push(['Calendar', events ? events + (x.start != null ? `. This fits at ${hm(x.start)}.` : '.') : 'Nothing booked.']);
   if (day.events.some(e => e.draining)) out.push(['Commitments', 'Marked as a draining day' + (K.hard || x.kind === 'long' ? '.' : ', so nothing hard is planned.'), 'draining']);
-  if (x.start != null) {
-    if (day.ice) out.push(['Weather', x.inside ? 'It could be icy, so this one is indoors.' : 'It could be icy, so check the roads first.']);
-    else if (day.rain) out.push(['Weather', x.inside ? 'Rain is forecast, so this one is indoors.' : 'Rain is forecast, so dress for it.']);
-    if (!x.light && !(x.inside && (day.rain || day.ice))) out.push(['Daylight', x.inside ? 'Some of this would be in the dark, so it’s indoors.' : 'Some of this ride is in the dark, so take lights.']);
+  if (x.trips) {
+    const legs = x.trips, away = legs.find(l => !l.home), home = legs.findLast(l => l.home), bad = legs.find(l => l.bad);
+    out.push(['Travel', [away && `you leave at ${hm(away.start)}`, home && `you’re home at ${hm(home.end)}`].filter(Boolean).join(' and ').replace(/^y/, 'Y') + '.' + (x.commute ? ` Riding there and back adds ${dur(x.commute)} of easy riding to your week.` : '') + (bad ? ` ${skyLine(skyOver(week, i, bad.bad) ?? { kind: bad.bad, when: '' })}, so ${legs.every(l => l.bad) ? 'don’t count on cycling there' : `don’t count on cycling ${bad.home ? 'home' : 'there'}`}.` : ''), ...(x.commute ? ['commute'] : [])]);
   }
+  const always = x.inside && week.profile.indoors, over = skyOver(week, i);
+  if (x.start != null) {
+    const gap = x.cut ? ` It is ${dur(x.min)} and not ${dur(x.cut)}, because that is the longest you ride indoors.` : '';
+    if (always) out.push(['Indoors', 'You chose to ride indoors.' + gap, 'indoor']);
+    else if (x.bad) out.push(['Weather', `${skyLine(skyOver(week, i, x.bad) ?? { kind: x.bad, when: '' })}, so ${x.inside ? 'this one is indoors.' + gap : x.bad === 'rain' ? 'dress for it.' : 'check before you set off.'}`, ...(x.inside ? ['indoor'] : [])]);
+    else if (over) out.push(['Weather', `${skyLine(over)}. This fits around it.`]);
+    if (!x.light && !always && !(x.inside && x.bad)) out.push(['Daylight', ...(x.inside ? ['Some of this would be in the dark, so it’s indoors.' + gap, 'indoor'] : ['Some of this ride is in the dark, so take lights.'])]);
+  } else if (over && over.kind !== 'rain' && !week.profile.trainer && !x.locked) out.push(['Weather', `${skyLine(over)}, and you haven’t said you can ride indoors.`]);
   if (x.strength) out.push(['Strength', `${STRENGTH_MIN} minutes at ${hm(x.strength.start)}: two or three leg exercises, such as squats and single-leg presses, 3 sets of 4 to 10. Start light and learn the movement, then build up to heavy weights over several weeks. Get someone to check your technique before adding weight, and stop if it hurts.`, 'strength']);
   if (b.phase && x.kind !== 'rest') out.push(['Season', b.phase.easy ? 'An easier week, so tiredness from the last few can clear.' : { base: 'Base phase: steady work that everything else builds on.', build: 'Build phase: harder sessions aimed at your event.', peak: 'Peak phase: sharp and specific.', taper: 'Taper: about half the riding with the hard efforts kept in, so you arrive fresh.' }[b.phase.phase], b.phase.phase === 'taper' ? 'taper' : 'season']);
   const L = b.lead;
   if (K.hard && L) out.push(['Goal', { ftp: `Builds towards an FTP of ${L.target} W.`, event: b.next ? `Prepares you for ${b.next.name}, ${count(Math.round(b.toNext / 7), 'week')} away.` : 'Builds strength for your event.', hours: 'Adds quality to your weekly hours.', long: 'Adds harder work alongside your longer rides.' }[L.type], 'hard']);
-  else if (x.kind === 'long') out.push(['Goal', 'The biggest ride of the week, for endurance.' + (x.locked || b.longMin >= b.longAim ? '' : ` Your longest in the last 30 days was ${dur(week.longest)}, so this ${b.longMin > week.longest + 15 && b.longMin === 90 ? `is the shortest long ride the app plans, and not ${dur(b.longAim)}. Cut it short if it’s too much.` : `goes a step further and not straight to ${dur(b.longAim)}.`}`), 'long']);
+  else if (x.kind === 'long') out.push(['Goal', 'The biggest ride of the week, for endurance.' + (x.locked || b.longMin >= b.longAim ? '' : ` Your longest in the last 30 days was ${dur(week.longest)}, so this ${x.cut ? 'would have been ' + dur(x.cut) + ' outside.' : b.longMin > week.longest + 15 && b.longMin === 90 ? `is the shortest long ride the app plans, and not ${dur(b.longAim)}. Cut it short if it’s too much.` : `goes a step further and not straight to ${dur(b.longAim)}.`}`), 'long']);
   else if (x.kind === 'rest' && !x.locked) out.push(['Goal', b.taper ? 'Your event is close, so a day off helps you arrive fresh.' : 'A day off, so tiredness from training can clear.', b.taper ? 'taper' : 'rest']);
   else if (x.kind === 'endurance') out.push(['Goal', `Adds easy time towards ${+(b.target / 60).toFixed(1)} hours this week.`, 'easy']);
   return out;
@@ -347,12 +413,14 @@ export function links(week, P) {
   const events = [...day.events].sort((a, b) => a.start - b.start), before = events.filter(e => x.start != null && e.end <= x.start), after = events.find(e => x.start != null && e.start >= x.start);
   const out = [{ id: 'calendar', name: 'Calendar', odd: events.length > 0, usual: today({ events: [] }),
     text: !events.length ? 'Nothing booked' : before.length ? `Free after ${hm(Math.max(...before.map(e => e.end)))}` : after ? `Free until ${hm(after.start)}` : events[0].title + (events.length > 1 ? ` and ${events.length - 1} more` : '') }];
+  if (x.trips) { const home = x.trips.findLast(l => l.home); out.push({ id: 'travel', name: 'Travel', text: home ? `Home at ${hm(home.end)}` : `Leave at ${hm(x.trips[0].start)}`, odd: true, usual: today({ events: day.events.map(e => ({ ...e, away: false })) }) }); }
   if (c.sleep != null) out.push({ id: 'sleep', name: 'Sleep', text: count(+c.sleep.toFixed(1), 'hour'), odd: c.sleep < 7, usual: check({ sleep: 7.5 }) });
   if (c.hrv) out.push({ id: 'hrv', name: 'HRV', text: c.hrv[0].toUpperCase() + c.hrv.slice(1), odd: c.hrv !== 'balanced', usual: check({ hrv: 'balanced' }) });
   if (c.legs) out.push({ id: 'legs', name: 'Legs', text: { heavy: 'Heavy', ok: 'Normal', fresh: 'Fresh' }[c.legs], odd: c.legs === 'heavy', usual: check({ legs: 'ok' }) });
   if (week.load === 'heavy') out.push({ id: 'load', name: 'Last 7 days', text: 'Heavy', odd: true, usual: w => ({ ...w, load: 'usual' }) });
-  if (day.forecast) out.push({ id: 'weather', name: 'Weather', text: day.ice ? 'Could be icy' : day.rain ? 'Rain' : 'No heavy rain', odd: !!(day.ice || day.rain), usual: today({ rain: false, ice: false }) });
-  const odd = out.filter(l => l.odd), without = list => { const d = list.length ? plan(list.reduce((w, l) => l.usual(w), week)).days[now] : x; return `${d.kind} ${d.min}`; }, is = without([]);
+  const sky = skyOver(week, now);
+  if (day.forecast) out.push({ id: 'weather', name: 'Weather', text: sky ? SKY[sky.kind] + sky.when : 'No heavy rain', odd: !!sky, usual: today({ rain: false, ice: false, sky: null }) });
+  const odd = out.filter(l => l.odd), without = list => { const d = list.length ? plan(list.reduce((w, l) => l.usual(w), week)).days[now] : x; return `${d.kind} ${d.min} ${!!d.inside}`; }, is = without([]);
   let turned = odd.filter(l => without([l]) !== is);
   if (!turned.length && odd.length > 1) { // two at once can hide each other, so look at each on its own
     const plain = without(odd);
@@ -361,12 +429,27 @@ export function links(week, P) {
   return out.map(l => ({ id: l.id, name: l.name, text: l.text, turned: turned.includes(l) }));
 }
 
+// What each of the simple settings is doing to the week on screen, in a few words.
+const list = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0];
+export function around(week, P) {
+  const D = P.days.filter(d => d.i >= P.brief.from), p = week.profile, open = D.filter(d => !d.past && d.min && d.kind !== 'event'), inside = open.filter(d => d.inside).length;
+  const known = D.filter(d => week.days[d.i].forecast), bad = {};
+  for (const d of known) { const o = skyOver(week, d.i); if (o) (bad[o.kind] ??= []).push(DAYS[d.i]); }
+  const legs = D.flatMap(d => d.trips ?? []), cycled = D.reduce((a, d) => a + (d.commute ?? 0), 0), kept = legs.filter(l => l.bad).length;
+  return {
+    town: p.lat == null ? 'Adds the weather and your own daylight hours' : !known.length ? 'There is no forecast for these days' : Object.entries(bad).map(([k, d]) => `${SKY[k]} on ${list(d)}`).join('. ') || 'Nothing in the forecast gets in the way',
+    outside: `${count(open.length - inside, 'session')} outdoors`,
+    indoors: p.trainer ? `${count(inside, 'session')} indoors` : 'Bad weather can move or drop a session',
+    travel: !p.travel ? 'Keeps your travel time free' : !legs.length ? 'Nothing here is marked as away from home yet. Pick a day in your week to mark it' : p.cycleIn ? `${dur(cycled)} of riding there and back${kept ? `, leaving out ${count(kept, 'trip')} in bad weather` : ''}` : `Travel is kept free on ${count(D.filter(d => d.trips).length, 'day')}`,
+  };
+}
+
 export function progress(week, P, g) {
-  const D = P.days, total = D.reduce((a, d) => a + d.min, 0) / 60;
+  const D = P.days, total = D.reduce((a, d) => a + d.min + (d.commute ?? 0), 0) / 60;
   const hard = D.filter(d => d.kind === 'hard' || KINDS[d.kind]?.hard).length, long = Math.max(...D.map(d => d.min));
   if (g.type === 'hours') return `${total.toFixed(1)} of ${g.target} hours this week`;
   if (g.type === 'ftp') return `${count(hard, 'hard session')} this week`;
-  if (g.type === 'rest') return `${count(D.filter(d => !d.min).length, 'day')} off this week`;
+  if (g.type === 'rest') return `${count(D.filter(isOff).length, 'day')} off this week`;
   if (g.type === 'strength') return `${count(D.filter(d => d.strength).length, 'session')} planned this week`;
   if (g.type === 'long') return `Longest ride is ${dur(long)}`;
   if (g.type === 'event') {

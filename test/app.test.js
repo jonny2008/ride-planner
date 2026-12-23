@@ -133,7 +133,7 @@ test('the AI only suggests, and Apply uses the suggestion once', async () => {
   assert.equal((await call('view')).messages.length, n);
 });
 test('AI answers are translated field by field', () => {
-  const blank = { op: 'checkin', id: '', type: '', name: '', target: 0, date: '', start: '', end: '', title: '', kind: '', minutes: 0, flag: '', sleep: 0, hrv: '', legs: '', ftp: 0, power: '', trainer: '' };
+  const blank = { op: 'checkin', id: '', type: '', name: '', target: 0, date: '', start: '', end: '', title: '', kind: '', minutes: 0, flag: '', sleep: 0, hrv: '', legs: '', ftp: 0, power: '', trainer: '', travel: 0, cycle_there: '' };
   assert.deepEqual(toChange({ ...blank, sleep: 5, legs: 'heavy' }), { op: 'checkin', legs: 'heavy', sleep: 5 });
   assert.deepEqual(toChange({ ...blank, op: 'add_goal', type: 'hours', target: 5, flag: 'yes' }), { op: 'add_goal', type: 'hours', target: 5, first: true });
   assert.ok(Answer.safeParse({ reply: 'x', changes: [blank] }).success);

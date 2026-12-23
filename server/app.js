@@ -167,7 +167,9 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   const planned = () => store.getDoc('planned', {});
   app.get('/api/science', (req, res) => res.json({ checked: CHECKED, levels: LEVELS, topics: TOPICS }));
 
-  const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(), may = allowed(shared()); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, plans[r.date], E.KINDS, E.dur), hidden: !may(r.source, r.via) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
+  // A short easy ride by someone who cycles to work isn't compared with that day's session.
+  const commute = (p, r, plan) => p.cycleIn && p.travel && !r.hard && r.min <= p.travel * 1.6 + 5 && plan?.min > r.min * 1.3;
+  const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(), may = allowed(shared()); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, commute(p, r, plans[r.date]) ? null : plans[r.date], E.KINDS, E.dur), hidden: !may(r.source, r.via) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
   app.get('/api/rides', (req, res) => res.json(rideList()));
   app.post('/api/rides', (req, res) => {
     const b = req.body ?? {}, min = Math.round(+b.min), km = +b.km || null, hr = +b.hr || null, np = +b.np || null;
