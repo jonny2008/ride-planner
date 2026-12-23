@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
 
-export const NAME = 'Ride Planner'; // the product name isn't settled: change it here and the whole page follows
+export const NAME = 'Legroom'; // the working name for the alpha: change it here and the whole page follows
 
 export function build(out = path.join(here, 'dist')) {
   rmSync(out, { recursive: true, force: true });
