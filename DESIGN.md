@@ -60,6 +60,7 @@ They answer "why this session?". Each input (calendar, sleep, HRV, legs, the las
 - **Week, wide**: a column for each day, 06:00 to 22:00 downwards, as in a calendar. Rides slide to their new place.
 - **Week, narrow**: a row for each day, with its name and session above a bar.
 - **Session shape**: bars whose width is time and height is effort, in `hard` and `easy`.
+- **Short question**, such as how a ride went: a heading, one line of text, a row of outlined buttons with the chosen one filled, and a small note. No box around it.
 - **Icon**: `site/icon.svg`, three lines meeting at a point. It works with any name.
 
 ## Words
