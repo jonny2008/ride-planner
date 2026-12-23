@@ -36,9 +36,16 @@ enum Demo {
         let old = Keychain.read()
         print("DEMO keychain", Keychain.write(#"{"check":"é"}"#) && Keychain.read() == #"{"check":"é"}"# ? "ok" : "FAIL")
         _ = Keychain.write(old)
-        print("DEMO network", await model.places("Leeds").isEmpty ? "FAIL" : "ok")
-        model.problem = nil
-        let clock = ContinuousClock(), time = await clock.measure { await model.change(Op("checkin", ["sleep": 6.5])) }
+        // Town search is a live service, so one missed answer isn't held against the app. Each miss is printed with its reason.
+        let clock = ContinuousClock()
+        var reached = false
+        for attempt in 1...3 where !reached {
+            let took = await clock.measure { reached = !(await model.places("Leeds")).isEmpty }
+            if !reached { print("DEMO network missed, try", attempt, "after", took, model.problem ?? "no towns found"); try? await Task.sleep(for: .seconds(3)) }
+            model.problem = nil
+        }
+        print("DEMO network", reached ? "ok" : "FAIL")
+        let time = await clock.measure { await model.change(Op("checkin", ["sleep": 6.5])) }
         print("DEMO one change took", time, model.plan?.check.sleep == 6.5 ? "ok" : "FAIL")
         await model.change(Op("checkin", ["sleep": 7.5]))
         model.dismissChanged()
