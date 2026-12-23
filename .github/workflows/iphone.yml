@@ -1,9 +1,7 @@
 # Builds the iPhone app on one of GitHub's Macs, because it can't be built on Windows.
-# A run takes a few minutes of the free monthly allowance, so it only starts when something it uses has changed.
+# Starts only by hand, because one run uses about 70 of the 2,000 free minutes a month: a Mac minute counts as ten.
 name: iPhone app
 on:
-  push:
-    paths: ['ios/**', 'shared/**', 'server/**', '.github/workflows/iphone.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,7 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

@@ -20,7 +20,7 @@ It runs the same planning, connection and AI-sharing code as the computer versio
 
 ## Put it on an iPhone
 
-GitHub builds the app on a Mac whenever this code changes (`.github/workflows/iphone.yml`). The newest unsigned `RidePlanner.ipa` is on the draft release "iPhone app, newest build". Apple needs every app to be signed by an account, and there are two ways:
+GitHub builds the app on a Mac when someone starts the **iPhone app** workflow (`.github/workflows/iphone.yml`). One build uses about 70 of the 2,000 free minutes a month, so start it only when you need the app or its pictures. The newest unsigned `RidePlanner.ipa` is on the draft release "iPhone app, newest build". Apple needs every app to be signed by an account, and there are two ways:
 
 | | Free Apple account | Apple Developer Program |
 |---|---|---|

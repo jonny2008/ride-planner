@@ -99,6 +99,17 @@ If you already use intervals.icu, connect it in Settings and it can take your se
 
 With Node 22.13 or newer: `npm install`, then `npm start` to use it in a browser or `npm run app` for the window.
 
-To release a version, raise `version` in `package.json` and push to `main`. GitHub then tests it, builds the installer, tries it on a Windows machine and publishes the release, and installed apps pick it up. To try a build first, push to the `windows-check` branch: its screenshots go on a draft release. A build uses about 10 minutes of the free time GitHub gives private repositories.
+To release a version, raise `version` in `package.json`, push it to `main`, then start the **Windows app** workflow on `main` with "release" ticked. GitHub tests it, builds the installer, tries it on a Windows machine and publishes the release, and installed apps pick it up. Start it without "release", from any branch, for a trial: its screenshots go on a draft release.
 
 Your plan, rides and keys live outside this folder, so they never end up in Git.
+
+### Builds and free minutes
+
+Nothing builds on a push or a pull request. GitHub Free includes $12 of build time a month, which it shows as 2,000 minutes of its Linux machines. Each job is rounded up to a whole minute, and the [price depends on the machine](https://docs.github.com/en/billing/reference/actions-minute-multipliers): $0.006 a minute for Linux, $0.010 for Windows and $0.062 for a Mac, read on 23 December 2026.
+
+| Build | Usually takes | Counts as about |
+|---|---|---|
+| Windows trial or release | 5 to 8 minutes | 8 to 14 minutes |
+| iPhone app | 5 to 7 minutes | 53 to 74 minutes |
+
+Both workflows were switched off on 23 December 2026, because most of that month's minutes were gone. Switch one on under Actions before starting it, and only when the [minutes left](https://github.com/settings/billing) cover it. Branches made before that day still build the iPhone app on every push while its workflow is on, so merge `main` into them first.
