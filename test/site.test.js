@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { diff } from '../shared/engine.js';
+import { build } from '../site/build.mjs';
+
+const out = build(mkdtempSync(path.join(tmpdir(), 'ride-site-'))), read = f => readFileSync(path.join(out, f), 'utf8');
+after(() => rmSync(out, { recursive: true, force: true }));
+const sample = await import(pathToFileURL(path.join(out, 'sample.js')));
+
+test('every button on the sample week moves a ride, and the plan stays free of clashes', () => {
+  const before = sample.planFor(sample.fresh()).plan;
+  for (const [id, t] of Object.entries(sample.TWISTS)) {
+    const { week, plan } = sample.planFor({ ...sample.fresh(), ...(t.sleep ? { sleep: t.sleep } : { on: [id] }) });
+    assert.ok(diff(before, plan).length, id);
+    plan.days.forEach((d, i) => { if (d.start != null) for (const e of week.days[i].events) assert.ok(d.start >= e.end || d.start + d.min <= e.start, `${id}: ${d.kind} over ${e.title}`); });
+  }
+});
+
+test('a whole blocked week still gives a plan, and blocking never covers a commitment', () => {
+  const blocked = [0, 1, 2, 3, 4, 5, 6].flatMap(i => [0, 1, 2].map(n => `${i}-${n}`)), { week, plan } = sample.planFor({ ...sample.fresh(), blocked });
+  assert.equal(plan.days.length, 7);
+  assert.ok(plan.days.every(d => !d.min));
+  for (const day of week.days) day.events.forEach((e, k) => assert.ok(!k || e.start >= day.events[k - 1].end));
+});
+
+test('the page has every file it names and loads nothing from outside', () => {
+  const html = read('index.html'), css = read('style.css');
+  const files = [...html.matchAll(/(?:src|srcset|href)="([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map(m => m[1]);
+  assert.ok(files.length > 10);
+  for (const f of files) { assert.doesNotMatch(f, /^(https?:)?\/\//); assert.ok(existsSync(path.join(out, f)), f); }
+  for (const f of ['site.js', 'sample.js', 'engine.js']) assert.doesNotMatch(read(f), /fetch\(|https?:\/\/|document\.cookie|localStorage/, f);
+  for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.match(html, new RegExp(`id="${id}"`));
+});
