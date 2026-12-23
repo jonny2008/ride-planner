@@ -148,6 +148,21 @@ test('the computer’s data file can be brought in', async () => {
   assert.equal((await b.raw('POST', '/phone/import', '{"plan":{}}').done).status, 400);
 });
 
+test('what came from a service stays marked when a file is brought in, and unmarked old files are treated with care', async () => {
+  const ride = { source: 'garmin', ext: '9', start: E.addDays(today, -1) + 'T09:00', name: 'Loop', sport: 'cycling', bike: true, min: 60 };
+  const plan = more => ({ v: 1, setup: true, profile: { ftp: 287, power: true, trainer: false, earliest: 390, latest: 1290, prefer: 'any', ...more }, goals: [{ id: 'g1', type: 'own', name: 'Secret goal' }], locks: { [next]: { kind: 'vo2', min: 55 } }, skips: {}, events: [], marks: {}, checks: { [today]: { sleep: 4.3 } } });
+  const seen = async file => {
+    const p = phone({ net: services }); await p.call('POST', '/phone/import', file);
+    await p.call('POST', '/api/ai', { provider: 'gemini', key: 'made-up-gemini-key' }); await p.call('POST', '/api/chat', { text: 'Hello' });
+    return p.sent.findLast(r => /completions/.test(r.url)).body;
+  };
+  const old = await seen({ plan: plan(), rides: [ride] });
+  for (const s of ['287', '4.3', 'Secret goal']) assert.ok(!old.includes(s), s);
+  assert.ok(!(await seen({ plan: plan({ ftpFrom: [{ source: 'garmin' }] }), rides: [ride], nights: [] })).includes('287'));
+  const own = await seen({ plan: plan(), rides: [], nights: [] });
+  for (const s of ['287', '4.3', 'Secret goal']) assert.ok(own.includes(s), s);
+});
+
 test('a ride file is read from its bytes', async () => {
   const start = Date.parse(E.addDays(today, -2) + 'T10:00:00Z');
   const pts = Array.from({ length: 700 }, (_, i) => `<trkpt lat="51.${String(5e4 + i * 5).padStart(6, '0')}" lon="0"><time>${new Date(start + i * 1000).toISOString()}</time><extensions><power>200</power></extensions></trkpt>`).join('');

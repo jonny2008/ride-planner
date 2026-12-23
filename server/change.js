@@ -1,6 +1,7 @@
 // Every change to the plan goes through here, whether it came from the page or was suggested by the AI.
 // Anything malformed is skipped, so it can never reach the plan.
 import { randomUUID } from 'node:crypto';
+import { same } from './sources.js';
 import { DAYS, GOAL_LIMITS, KINDS, clamp, dur, goalText, hm, parseDate, toMin } from '../shared/engine.js';
 
 const HRV = ['low', 'unbalanced', 'balanced'], LEGS = ['heavy', 'ok', 'fresh'];
@@ -42,7 +43,7 @@ const ops = {
   update_goal(s, c) {
     const i = s.goals.findIndex(x => x.id === c.id), g = i >= 0 && goalFrom(c, s.goals[i]);
     if (!g) return;
-    if (s.goals[i].from && s.goals[i].target === g.target) g.from = s.goals[i].from;
+    if (s.goals[i].from && same(s.goals[i], g)) g.from = s.goals[i].from; // unless the rider changed it
     s.goals.splice(i, 1);
     c.first === true ? s.goals.unshift(g) : s.goals.splice(i, 0, g);
     return 'Goal changed: ' + goalText(g) + (c.first === true && i > 0 ? ', now first' : '');

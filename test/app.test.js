@@ -224,7 +224,7 @@ test('an FTP estimate and swapped days made with a service’s data stay hidden 
   store.setNight('garmin', '2027-01-19', { sleep: 7, hrv: 'balanced', ms: 60 });
   const seen = async () => { await call('chat', { text: 'hi' }); return JSON.parse(aiSaw.messages.at(-1).content[0].text.split('\n')[1]); }, days = d => d.this_week;
   let v = await call('estimate', {}); assert.equal(v.profile.ftp, 292);
-  assert.equal((await seen()).rider.ftp, null); assert.ok(!JSON.stringify(aiSaw.messages).includes('292'));
+  assert.equal((await seen()).rider.ftp, null); assert.ok(!JSON.stringify(aiSaw.messages).replace(/\\"id\\":\\"[^"]*/g, '').includes('292'));
   await change({ op: 'profile', ftp: 292, maxHr: 185 }); assert.equal((await seen()).rider.ftp, null); // saving the same form again changes nothing
   v = await call('view'); const long = v.days.find(d => d.kind === 'long' && !d.past), rest = v.days.find(d => d.kind === 'rest' && !d.past);
   const before = JSON.stringify(days(await seen())); await call('swap', { a: long.date, b: rest.date });
@@ -242,18 +242,26 @@ test('planned sessions that are kept, and answers from an AI that saw Garmin dat
   await change({ op: 'set_session', date: d[1].date, kind: d[1].kind === 'vo2' ? 'recovery' : 'vo2', minutes: 45 }); assert.equal(store.state().locks[d[1].date].from, undefined); assert.notEqual(JSON.stringify((await seen()).this_week), before); // a session the rider picked
 
   await start(); await call('sources/garmin/ai', { on: true });
-  aiAnswer = { reply: 'Do this.', changes: [{ op: 'checkin', sleep: 4.3, hrv: 'low' }, { op: 'profile', ftp: 292 }, { op: 'add_goal', type: 'ftp', target: 311 }, { op: 'set_session', date: d[1].date, kind: 'vo2', minutes: 45 }] };
+  aiAnswer = { reply: 'Do this.', changes: [{ op: 'checkin', sleep: 4.3, hrv: 'low' }, { op: 'profile', ftp: 292 }, { op: 'add_goal', type: 'ftp', target: 311 }, { op: 'add_goal', type: 'own', name: 'Lift HRV above 41' }, { op: 'add_event', date: d[1].date, title: 'Nap, HRV 41', start: '14:00', end: '15:00' }, { op: 'set_session', date: d[1].date, kind: 'vo2', minutes: 45 }] };
   v = await call('chat', { text: 'help' }); v = await call('chat/' + v.messages.at(-1).id, { use: true }); assert.equal(v.profile.ftp, 292); assert.equal(v.check.sleep, 4.3); aiAnswer = { reply: 'Hello.', changes: [] };
   assert.equal((await seen()).rider.ftp, 292);
-  await call('ai', { provider: 'gemini' }); const g = await seen(), all = JSON.stringify(aiSaw.messages);
-  assert.equal(aiSaw.provider.id, 'gemini'); assert.deepEqual([g.rider.ftp, g.check_in.sleep_hours, g.check_in.hrv], [null, null, null]); for (const x of ['4.3', '292', '311', '"fixed_by_rider":true']) assert.ok(!all.includes(x), x);
+  await call('ai', { provider: 'gemini' }); const g = await seen(), all = JSON.stringify({ ...g, recent_chat: aiSaw.messages.slice(0, -1) }).replace(/"id":"[^"]*"/g, ''); // ids are random
+  assert.equal(aiSaw.provider.id, 'gemini'); assert.deepEqual([g.rider.ftp, g.check_in.sleep_hours, g.check_in.hrv], [null, null, null]); for (const x of ['4.3', '292', '311', 'HRV above', 'Nap', '"fixed_by_rider":true']) assert.ok(!all.includes(x), x);
   await change({ op: 'checkin', sleep: 6 }); assert.equal((await seen()).check_in.sleep_hours, 6); assert.equal((await seen()).check_in.hrv, null);
 });
+test('after a service is disconnected, what the plan kept from it stays hidden', async () => {
+  await call('wipe', { sure: true }); await change({ op: 'profile', ftp: 200, power: true }, { op: 'add_goal', type: 'hours', target: 7 }, { op: 'finish_setup' }); store.setSecret('groq', 'k'); await call('ai', { provider: 'groq' });
+  store.setNight('garmin', '2027-01-19', { sleep: 4.3, hrv: 'low', ms: 40 }); let v = await call('view'); const d = v.days[1];
+  await change({ op: 'set_session', date: d.date, kind: d.kind, minutes: d.min }); await call('sources/garmin', undefined, 'DELETE'); await call('view');
+  await call('rides', { date: d.date, time: '06:30', min: 40, name: 'Spin' }); aiAnswer = { reply: 'Hello.', changes: [] }; await call('chat', { text: 'hi' });
+  const r = JSON.parse(aiSaw.messages.at(-1).content[0].text.split('\n')[1]).recent_rides[0]; assert.equal(r.name, 'Spin'); assert.equal('planned' in r, false);
+});
 test('what version 0.3 saved without a source counts as the service’s', async () => {
-  const s = openStore(':memory:'), st = freshState(); st.setup = true; st.profile.ftp = 292; st.locks['2027-01-20'] = { kind: 'vo2', min: 45 }; s.setDoc('state', st);
+  const s = openStore(':memory:'), st = freshState(); st.setup = true; st.profile.ftp = 292; st.locks['2027-01-20'] = { kind: 'vo2', min: 45 }; st.goals = [{ id: 'g1', type: 'ftp', target: 311 }]; st.checks['2027-01-19'] = { sleep: 4.3 }; s.setDoc('state', st);
   s.addRide({ source: 'garmin', ext: 'e1', start: '2027-01-16T10:00', name: 'Hills', sport: 'cycling', bike: true, min: 90, np: 230, best20: 307 });
+  s.setDoc('sharing', { who: 'Groq', on: [], ever: ['garmin'], from: 0 }); s.setDoc('planned', { '2027-01-16': { kind: 'long', min: 90 } });
   createApp(s, { clock: () => now, background: false }); const got = s.state();
-  assert.deepEqual(got.profile.ftpFrom, [{ source: 'garmin' }]); assert.deepEqual(got.locks['2027-01-20'].from, [{ source: 'garmin' }]); s.close();
+  assert.deepEqual(got.profile.ftpFrom, [{ source: 'garmin' }]); assert.deepEqual(got.locks['2027-01-20'].from, [{ source: 'garmin' }]); assert.deepEqual(got.goals[0].from, [{ source: 'garmin' }]); assert.deepEqual(got.checks['2027-01-19'].from.sleep, [{ source: 'garmin' }]); assert.deepEqual(s.getDoc('planned')['2027-01-16'].from, [{ source: 'garmin' }]); s.close();
 });
 test('sharing Garmin data is agreed per company, and never with one that may train on it', async () => {
   await call('wipe', { sure: true }); await change({ op: 'finish_setup' });

@@ -1,6 +1,6 @@
 # Compliance register
 
-What Ride Planner has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5 and 6 from that review closed in 0.4.0. This is a careful reading of published rules, not legal advice.
+What Ride Planner has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5, 6 and 11 closed in 0.4.0. This is a careful reading of published rules, not legal advice.
 
 Update this file when a gap closes, a service is added or terms change. `.claude/agents/compliance.md` checks changes against it.
 
@@ -10,9 +10,15 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 |---|---|---|---|
 | 4 | Calendar titles and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
 | 7 | "Delete everything" doesn't end the rider's registration with Polar. Disconnecting does | `server/app.js` `/api/wipe` | Polar users other than Johnny |
-| 8 | Rides and charts built from Garmin data don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js` | Garmin users other than Johnny |
+| 8 | Rides and charts built from Garmin data don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
 | 9 | No privacy note, and no warning to stop when unwell outside the AI's own instructions | App and tester guide | Testers |
 | 10 | No list of licences for the bundled packages. All 86 in 0.3.0 were permissive. 0.4.0 has 100, plus Electron and Chromium, and the new ones are unchecked, but most ask for their notice to travel with the app | Installer | Testers |
+| 12 | The Windows app's own list of what a chat message sends leaves out riding details, recovery and training load. The website lists them | Windows Settings | Testers |
+| 13 | The website says it has no cookies or tracking. That is true of its own files, but a host can add cookies or visitor logs | `site/index.html` | Website going online |
+| 14 | An FTP estimate accepted, or a day fixed, in 0.3.0 from a service that was disconnected before updating to 0.4.0 left no trace of its source, so an AI can see it. Typing the FTP again and freeing the day clears it. The same goes for a 0.3.0 file with no service rides brought into the iPhone app: its FTP and goals count as typed | `server/app.js`, first start of 0.4.0, `ios/core/entry.js` | Nobody but Johnny used 0.3.0 |
+| 15 | A chat answer that arrives after "Delete everything" is saved in the emptied database. The iPhone app stops the chat first, so this is the Windows app only | `server/app.js` `/api/chat`, `/api/wipe` | Testers |
+| 16 | The iPhone app has no way to export its data, and calendar titles are on for every calendar by default | `ios/RidePlanner/Screens/SettingsView.swift`, `Core/PhoneCalendar.swift` | Testers |
+| 17 | The iPhone privacy manifest says no data is collected. Whether an AI reached with the rider's own key counts isn't settled | `ios/RidePlanner/Resources/PrivacyInfo.xcprivacy` | App Store |
 
 ## What changes with the audience
 
@@ -36,6 +42,7 @@ Where a row has no link, the detail was read on 22 December 2026 and is in the R
 | Garmin personal keys are for the owner's data and not for commercial apps serving several users. Selected data may go to an outside AI, and the user must check whether it trains on it | [Garmin FAQ](https://developer.garmin.com/gc-developer-program/personal/personal-faq/) | 23 Dec 2026 |
 | Name Garmin beside its data, in derived data and in exports | [Garmin brand guidelines](https://developer.garmin.com/downloads/brand/Garmin-Developer-API-Brand-Guidelines.pdf) | 23 Dec 2026 |
 | Garmin's new terms reportedly stop other services passing its data on. No date given | [the5krunner](https://the5krunner.com/2026/10/14/garmin-api-intervals-third-party-apps/), not Garmin itself | 23 Dec 2026 |
+| Strava data can't be used to run an AI app or be given to an AI company (sections 5.3 and 5.10). Read as extracts, not in full | [Strava API policy](https://www.strava.com/legal/api_policy) | 23 Dec 2026 |
 | Free weather use excludes ads and subscriptions. Logs can hold the IP address and coordinates for 90 days. Credit needed | [Open-Meteo terms](https://open-meteo.com/en/terms) | 23 Dec 2026 |
 | Groq doesn't keep messages by default, but may for up to 30 days to fix faults or look into abuse | [Groq: your data](https://console.groq.com/docs/your-data.md) | 23 Dec 2026 |
 | Purely personal activity is outside UK GDPR. Anything linked to a professional or commercial activity isn't | [ICO](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/exemptions/a-guide-to-the-data-protection-exemptions/) | 23 Dec 2026 |

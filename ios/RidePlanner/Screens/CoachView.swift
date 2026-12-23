@@ -44,7 +44,7 @@ struct CoachView: View {
             .alert("Send this to \(model.plan?.aiName ?? "the AI")?", isPresented: Binding(get: { waiting != nil }, set: { if !$0 { waiting = nil } })) {
                 Button("Agree and send") { if let text = waiting { agreed = model.plan?.aiName ?? ""; waiting = nil; model.ask(text) } }
                 Button("Not now", role: .cancel) { model.draft = waiting ?? ""; waiting = nil }
-            } message: { Text("Each message also sends your plan, goals, calendar titles, check-in, rides and recent chat. Garmin and other connected services are left out unless you switch them on in Settings.") }
+            } message: { Text("Each message also sends your plan, goals, riding details, calendar titles, check-in, recovery, training load, rides and recent chat. Garmin and other connected services are left out unless you switch them on in Settings. Some free AIs may train on what you send. Settings says which.") }
         }
     }
 

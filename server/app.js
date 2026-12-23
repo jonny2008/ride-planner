@@ -52,12 +52,14 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   // Agreeing to share with one company doesn't cover the next.
   const endOldConsent = () => { if (consent().on.length !== shared().length) setConsent([]); };
   // Every service whose data may have shaped the plan as it stands, including through what was kept from it earlier.
-  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...Object.values(s.locks).map(l => l.from), ...Object.values(s.checks[today()]?.from ?? {}));
+  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...[...s.goals, ...s.events, ...Object.values(s.locks)].map(x => x.from), ...Object.values(s.checks[today()]?.from ?? {}));
   // Before version 0.4 none of this was marked, so on the first start anything that could be a service's counts as one.
   if (!store.getDoc('origins', 0)) {
     const s = store.state(), all = planOrigins(s), hit = store.rides().find(r => source(r.source) && r.best20 && Math.round(r.best20 * .95) === s.profile.ftp);
     if (hit) s.profile.ftpFrom = [{ source: hit.source, ...(hit.via ? { via: hit.via } : {}) }];
-    if (all.length) { for (const l of Object.values(s.locks)) l.from ??= all; store.save(s, { undoable: false }); store.clearUndo(); }
+    const saw = consent().ever.map(id => ({ source: id })), day = s.checks[today()]; // an AI that saw a service's data may have suggested any of these
+    if (saw.length) { if (s.profile.ftp) s.profile.ftpFrom ??= saw; for (const x of [...s.goals, ...s.events]) x.from ??= saw; if (day) day.from ??= Object.fromEntries(Object.keys(day).map(k => [k, saw])); }
+    if (all.length) { store.setDoc('planned', Object.fromEntries(Object.entries(store.getDoc('planned', {})).map(([d, p]) => [d, { ...p, from: all }]))); for (const l of Object.values(s.locks)) l.from ??= all; store.save(s, { undoable: false }); store.clearUndo(); }
     store.setDoc('origins', 1);
   }
   // Remember what today's plan was, so the ride can be compared with it afterwards.
@@ -66,7 +68,8 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     if (!d || d.past || !v.setup) return;
     const all = store.getDoc('planned', {}), was = all[d.date];
     if (was?.kind === d.kind && was?.min === d.min) return;
-    all[d.date] = { kind: d.kind, min: d.min };
+    const s = store.state(), from = s.locks[d.date] ? s.locks[d.date].from : planOrigins(s);
+    all[d.date] = { kind: d.kind, min: d.min, ...(from?.length ? { from } : {}) };
     store.setDoc('planned', Object.fromEntries(Object.entries(all).sort().slice(-90)));
   }
   const linked = from => { const dates = Array.from({ length: 28 }, (_, i) => E.addDays(from, i)); return Object.entries(calendar.eventsFor(store, dates)).flatMap(([date, l]) => l.map(e => ({ ...e, date }))); };
@@ -300,7 +303,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
       const extra = {
         shared_services: share.map(id => source(id).name), connected_but_not_shared_with_you: kept,
         fitness: last && { fitness: last.fitness, fatigue: last.fatigue, form: fit.form, days_of_history: fit.history },
-        recent_rides: list.slice(0, 10).map(r => ({ date: r.date, name: r.name, minutes: r.min, km: r.km, load: r.load, average_heart_rate: r.hr, normalised_power: r.np, felt: r.effort ?? null, ...(whole ? { planned: plans[r.date] ?? null } : {}) })),
+        recent_rides: list.slice(0, 10).map(r => ({ date: r.date, name: r.name, minutes: r.min, km: r.km, load: r.load, average_heart_rate: r.hr, normalised_power: r.np, felt: r.effort ?? null, ...(whole && !plans[r.date]?.from?.some(f => !may(f.source, f.via)) ? { planned: plans[r.date] && { kind: plans[r.date].kind, min: plans[r.date].min } } : {}) })),
       };
       const out = await ask({ provider: p, key: store.secrets()[p.secret], signal: stop.signal, messages: coach.buildMessages(history, (await see(seen, a, only)).json, (await see(seen, E.addDays(a, 7), only)).json, extra, p.turns) });
       if (stop.signal.aborted) throw new UserError('Stopped.', 499);
@@ -327,7 +330,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     res.set('Content-Disposition', `attachment; filename="ride-planner-${today()}.json"`);
     res.json({ exported: clock().toISOString(), plan: store.state(), rides: store.rides(), nights: store.nights(), calendars: store.feeds().map(f => ({ name: f.name, ics: f.ics })), chat: store.messages(1e9) });
   });
-  app.post('/api/wipe', (req, res) => { if (req.body?.sure !== true) throw new UserError('Not confirmed.'); store.wipe(); store.setDoc('origins', 1); res.json({}); });
+  app.post('/api/wipe', async (req, res) => { if (req.body?.sure !== true) throw new UserError('Not confirmed.'); for (const s of SOURCES) store.setSecret(s.id, ''); await Promise.allSettled(Object.values(running)); store.wipe(); store.setDoc('origins', 1); res.json({}); });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use((e, req, res, next) => {

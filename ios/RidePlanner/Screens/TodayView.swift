@@ -109,6 +109,8 @@ private struct CheckInCard: View {
                 HStack { Text("Sleep").fontWeight(.semibold); Spacer(); Text(sleepText).foregroundStyle(.secondary).monospacedDigit() }
                 Slider(value: $sleep, in: 3...11, step: 0.25) { editing in
                     dragging = editing
+                    // A touch that changes nothing mustn't turn a service's number into the rider's own.
+                    if let known = check.sleep, abs(sleep - (min(max(known, 3), 11) * 4).rounded() / 4) < 0.01 { sleep = known; return }
                     if !editing { Task { await model.change(Op("checkin", ["sleep": sleep])) } }
                 } label: { Text("Hours of sleep") }
                 .tint(check.sleep == nil ? .secondary : .hard)

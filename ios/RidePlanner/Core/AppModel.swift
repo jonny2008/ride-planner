@@ -74,7 +74,9 @@ final class AppModel {
         guard let engine else { throw PlannerError(message: "The planner is still starting.") }
         let data = try await engine.call(method, path, body: body, binary: binary)
         do { return try JSONDecoder().decode(T.self, from: data) } catch {
-            NSLog("Unreadable answer from %@: %@", path, "\(error)")
+            #if DEBUG
+            print("DEMO FAIL unreadable", path, error)
+            #endif
             throw PlannerError(message: "That answer couldn’t be shown.")
         }
     }
@@ -223,10 +225,15 @@ final class AppModel {
         return found
     }
     func wipe() async {
+        stopAsking() // or its answer would be saved afterwards
+        await chat?.value
         struct Nothing: Decodable {}
         await attempt {
             let _: Nothing = try await send("POST", "/api/wipe", ["sure": true])
             UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
+            UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+            for key in ["aiAgreed", "skippedCalendars", Reminders.onKey, Reminders.timeKey] { UserDefaults.standard.removeObject(forKey: key) }
+            draft = ""; chatProblem = nil
             rides = nil; trends = nil; settings = nil; tab = .today
             await load()
         }

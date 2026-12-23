@@ -34,14 +34,15 @@ struct DayRide: Decodable, Identifiable { var id: Int; var name: String; var min
 struct Goal: Decodable, Identifiable { var id: String; var type: String; var target: Double?; var name: String?; var date: String?; var flat: Bool?; var progress: String }
 struct Season: Decodable { var name: String; var date: String; var weeks: [SeasonWeek] }
 struct SeasonWeek: Decodable, Identifiable { var monday: String; var phase: String; var easy: Bool; var hours: Double; var id: String { monday } }
-struct Profile: Decodable { var ftp: Int?; var maxHr: Int?; var power: Bool; var trainer: Bool; var earliest: Int; var latest: Int; var prefer: String; var place: String }
+struct Origins: Decodable { var source: String }
+struct Profile: Decodable { var ftp: Int?; var ftpFrom: [Origins]?; var maxHr: Int?; var power: Bool; var trainer: Bool; var earliest: Int; var latest: Int; var prefer: String; var place: String }
 
 struct Message: Decodable, Identifiable { var id: Int; var who: String; var text: String; var state: String?; var notes: [String]?; var moves: [Move]? }
 struct Move: Decodable { var day: String; var to: String; var next: Bool? }
 
 struct RideList: Decodable { var rides: [Ride]; var load: Load; var today: String }
 struct Ride: Decodable, Identifiable {
-    var id: Int, name: String, date: String, min: Int, km: Double?, hr: Double?, np: Double?, load: Int, by: String, bike: Bool, effort: String?, review: String?
+    var id: Int, source: String, name: String, date: String, min: Int, km: Double?, hr: Double?, np: Double?, load: Int, by: String, bike: Bool, effort: String?, review: String?
 }
 struct Trends: Decodable {
     struct Point: Decodable, Identifiable { var date: String; var fitness: Double; var fatigue: Double; var id: String { date } }

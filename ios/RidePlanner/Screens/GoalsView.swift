@@ -51,7 +51,9 @@ struct GoalsView: View {
     private func add(_ type: String, _ start: Double?, _ plan: PlanView) {
         if start != nil || type == "ftp", let old = plan.goals.first(where: { $0.type == type }) { editing = old; return }
         var fields: [String: Any] = ["type": type, "name": type == "own" ? "My goal" : "My event"]
-        if let target = type == "ftp" ? Double((plan.profile.ftp ?? 200) + 15) : start { fields["target"] = target }
+        // An FTP worked out from a service's rides isn't copied into a goal, where nothing would say whose it was.
+        let ftp = plan.profile.ftpFrom == nil ? plan.profile.ftp ?? 200 : 200
+        if let target = type == "ftp" ? Double(ftp + 15) : start { fields["target"] = target }
         if type == "event" { fields["date"] = Dates.add(84, to: plan.today) }
         Task { if await model.change(Op("add_goal", fields)) { editing = model.plan?.goals.last { $0.type == type } } }
     }

@@ -38,7 +38,7 @@ struct RidesView: View {
     private func row(_ ride: Ride) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) { Text(ride.name).fontWeight(.semibold); Spacer(); Text(Dates.short(ride.date)).font(.subheadline).foregroundStyle(.secondary) }
-            Text([Clock.length(ride.min), ride.km.map { "\(GoalText.number($0)) km" }, "load \(ride.load) from \(ride.by)", ride.bike ? nil : "not a ride"].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
+            Text([["garmin": "Garmin", "intervals": "intervals.icu", "polar": "Polar"][ride.source], Clock.length(ride.min), ride.km.map { "\(GoalText.number($0)) km" }, "load \(ride.load) from \(ride.by)", ride.bike ? nil : "not a ride"].compactMap { $0 }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
             if let review = ride.review {
                 if !review.isEmpty { Text(review).font(.subheadline) }
                 Picker("How it felt", selection: Binding(get: { ride.effort ?? "" }, set: { effort in Task { await model.rate(ride, effort) } })) {

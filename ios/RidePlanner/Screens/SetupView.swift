@@ -44,7 +44,7 @@ struct SetupView: View {
                 Section {
                     if model.calendarAllowed { Label("Using your iPhone calendar", systemImage: "checkmark") } else { Button("Use my iPhone calendar", systemImage: "calendar.badge.plus") { Task { await model.askForCalendar() } }.disabled(model.calendarRefused) }
                 } header: { Text("Commitments") } footer: { Text(model.calendarRefused ? "Calendar access is off. You can turn it on in the Settings app, under Apps, Ride Planner." : "Rides are planned around what is already in it. Your calendar is never changed.") }
-                Section { Button("Bring my plan from the computer", systemImage: "square.and.arrow.down") { importing = true } } footer: { Text("On the computer, open Settings, press Download my data and send that file to your iPhone.") }
+                Section { Button("Bring my plan from the computer", systemImage: "square.and.arrow.down") { importing = true } } footer: { Text("On the computer, open Settings, press Download my data and send that file to your iPhone by cable. It holds health and calendar data in plain text, so delete it afterwards.") }
             }
             .safeAreaInset(edge: .bottom) {
                 Button { save() } label: { Text("Make my week").fontWeight(.semibold).frame(maxWidth: .infinity) }

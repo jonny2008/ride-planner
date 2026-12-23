@@ -13,6 +13,9 @@ struct PlannerError: LocalizedError {
 final class Engine: @unchecked Sendable {
     typealias Answer = (status: Int, body: Data)
 
+    /// What services answer can repeat health data, so the text stays hidden in the system log.
+    private static let log = Logger(subsystem: "app.rideplanner.ios", category: "planner")
+
     private let queue = DispatchQueue(label: "planner", qos: .userInitiated)
     private let database: Database
     private let calendar: PhoneCalendar
@@ -25,6 +28,8 @@ final class Engine: @unchecked Sendable {
 
     init(database url: URL, calendar: PhoneCalendar) throws {
         self.calendar = calendar
+        // iOS keeps keychain items when an app is deleted. With no plan here, any keys belong to an earlier install.
+        if !FileManager.default.fileExists(atPath: url.path) { _ = Keychain.write("{}") }
         database = try Database(url: url)
         let settings = URLSessionConfiguration.ephemeral
         settings.timeoutIntervalForRequest = 180
@@ -64,7 +69,7 @@ final class Engine: @unchecked Sendable {
         var problem: String?
         context.exceptionHandler = { _, error in
             problem = error?.toString()
-            NSLog("Planner: %@ %@", error?.toString() ?? "", error?.objectForKeyedSubscript("stack")?.toString() ?? "")
+            Self.log.error("\(error?.toString() ?? "", privacy: .private) \(error?.objectForKeyedSubscript("stack")?.toString() ?? "", privacy: .private)")
         }
         context.setObject(makeHost(), forKeyedSubscript: "host" as NSString)
         context.evaluateScript(try String(contentsOf: file, encoding: .utf8), withSourceURL: URL(string: "core.js"))
@@ -76,7 +81,7 @@ final class Engine: @unchecked Sendable {
         let host = JSValue(newObjectIn: context)!
         func add(_ name: String, _ block: Any) { host.setObject(block, forKeyedSubscript: name as NSString) }
 
-        let log: @convention(block) (String, String) -> Void = { kind, text in NSLog("Planner %@: %@", kind, text) }
+        let log: @convention(block) (String, String) -> Void = { kind, text in Self.log.log("\(kind): \(text, privacy: .private)") }
         let uuid: @convention(block) () -> String = { UUID().uuidString }
         let sql: @convention(block) (String, String, String) -> String = { [database] in database.run(mode: $0, sql: $1, arguments: $2) }
         let secrets: @convention(block) () -> String = { Keychain.read() }
