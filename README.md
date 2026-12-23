@@ -1,16 +1,23 @@
 # Ride Planner
 
-Plans your cycling week around your calendar, recovery, weather and goals. It runs on your own computer and opens in your browser.
+Plans your cycling week around your calendar, recovery, weather and goals. It is a Windows app, and everything it knows stays on your own computer.
 
-## Start it on Windows
+## Install it on Windows
 
-1. Right-click the zip and choose **Extract All**.
-2. Open the new folder and double-click **start.bat**. Windows may show a "protected your PC" notice because the app is unsigned. Choose **More info**, then **Run anyway** if you are happy to.
-3. The app opens at http://127.0.0.1:4780. Keep the black window open while you use it, and close it to stop.
+1. Open **Ride-Planner-Setup** from the newest [release](https://github.com/jonny2008/ride-planner/releases/latest). It installs for you only, needs no administrator, and puts Ride Planner on the desktop and in the Start menu.
+2. Windows may say it "protected your PC", because the installer isn't signed. Choose **More info**, then **Run anyway** if you are happy to. If Smart App Control is on, Windows may block unsigned apps altogether.
 
-With Node 22.13 or newer on any computer: `npm install`, then `npm start`.
+If you used the older version with the black window, close that window first. Your plan, settings and keys carry over, and you can then delete the old folder.
 
-To update, replace the folder. Your data is kept separately in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux). Your keys are stored there unencrypted.
+## Updates
+
+The app looks for a new version when it opens and every four hours, downloads it quietly and puts it in when you close the app. **Settings, Updates** shows where it is up to.
+
+The releases are in this private repository, so the app needs a key that can read them. Settings links to the right GitHub page: choose **Only select repositories**, pick `ride-planner`, and leave **Contents** on read-only. The key is stored encrypted for your Windows account and is never part of the app. Without a key the app works as usual but doesn't update itself. It only looks for a public `ride-planner-downloads` repository, which doesn't exist unless the owner makes one.
+
+## Your data
+
+It is in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux), apart from the app, so updating or uninstalling leaves it alone. Keys for the connected services are stored there unencrypted.
 
 ## Connect your accounts
 
@@ -26,7 +33,7 @@ All of these are in **Settings**, and all are optional.
 | intervals.icu | Rides, except those from Strava or Garmin | Planned sessions, which it can pass to Garmin or Wahoo | If you switch it on, except rides from Wahoo | API key |
 | Polar | Sleep, HRV, rides uploaded after connecting | | If you switch it on | Your own client at https://admin.polaraccesslink.com |
 | WHOOP | Sleep, HRV | | Never | Your own app at https://developer.whoop.com |
-| Ride folders | .fit, .tcx and .gpx files from Zwift, Dropbox and so on | | Yes, they are your files | Pick a folder |
+| Ride folders | .fit, .tcx and .gpx files from Zwift, Dropbox and so on | | Always, they are your files | Pick a folder |
 
 Terms were checked on 22 December 2026. Left out: **Strava** bans its data in AI apps, **Oura** only allows AI through its own connector, **Wahoo** doesn't let apps pass its data on, and **Withings** can't sign in to an app that runs only on your computer.
 
@@ -55,7 +62,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 ## What goes where
 
 - The week is built on your computer by fixed rules in `shared/engine.js`. The AI only suggests changes, and nothing changes until you press Apply.
-- A chat message sends the AI you picked your plan, goals, calendar titles, check-in, rides and recent chat. Data from each connected service is left out unless you switch it on in Settings. The server enforces that before each request, and switches it off when you change to another AI company.
+- A chat message sends the AI you picked your plan, goals, calendar titles, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer and the hours you ride) and recent chat. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
 - Claude Opus 5.6 needs 30-day data retention. If it declines a message, another Claude model answers.
 - If you set a town, its coordinates go to Open-Meteo for the forecast. That service is free for non-commercial use.
 - **Do not host this for other people as it is.** It has no accounts, and Garmin personal keys are for their owner only. Other riders need Garmin's official developer access. Google also says its free Gemini plan can't be used in an app offered to people in the UK, EEA or Switzerland.
@@ -69,8 +76,12 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 | `shared/engine.js` | Planning rules, with no page or network code |
 | `server/` | Local server and storage. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
 | `public/` | The page |
+| `electron/` | The Windows app: its window, the process the server runs in, and updates |
+| `scripts/windows-check.mjs` | Installs, opens, updates and removes the app on a GitHub Windows machine |
 | `test/` | `npm test` |
 
-To make the Windows zip: copy everything except `test/` to a new folder called `ride-planner`, run `npm ci --omit=dev` in it, put `node.exe` and `LICENSE` from the Windows x64 zip at https://nodejs.org/en/download in a `node/` folder inside it, then zip the folder.
+With Node 22.13 or newer: `npm install`, then `npm start` to use it in a browser or `npm run app` for the window.
+
+To release a version, raise `version` in `package.json` and push to `main`. GitHub then tests it, builds the installer, tries it on a Windows machine and publishes the release, and installed apps pick it up. To try a build first, push to the `windows-check` branch: its screenshots go on a draft release. A build uses about 10 minutes of the free time GitHub gives private repositories.
 
 Your plan, rides and keys live outside this folder, so they never end up in Git.

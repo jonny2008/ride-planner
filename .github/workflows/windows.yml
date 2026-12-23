@@ -1,0 +1,63 @@
+# Makes the Windows installer. A new version number in package.json on main becomes a GitHub release,
+# which installed apps then pick up. Push to the windows-check branch to try a build without releasing it.
+name: Windows app
+on:
+  push:
+    branches: [main, windows-check]
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.version.outputs.build }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: 1 }
+      - run: npm test
+      - id: version
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_NAME" = main ] && gh release view "v$version" > /dev/null 2>&1; then echo "Version $version is already out"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+  windows:
+    needs: test
+    if: needs.test.outputs.build == 'yes'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Build a pretend next version to update to
+        shell: bash
+        run: npm run build -- -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next
+      - name: Install, open, update and remove it
+        run: node scripts/windows-check.mjs
+      - name: Keep the screenshots of a trial on a draft release, which installed apps never see
+        if: always() && github.ref_name == 'windows-check'
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view windows-check > /dev/null 2>&1 || gh release create windows-check --draft --title "Windows check" --notes "Screenshots from the last trial build."
+          if compgen -G "check/*.png" > /dev/null; then gh release upload windows-check check/*.png --clobber; fi
+      - name: Release it
+        if: github.ref_name == 'main'
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.test.outputs.version }}' }
+        run: gh release create "v$VERSION" dist/Ride-Planner-Setup-"$VERSION".exe dist/Ride-Planner-Setup-"$VERSION".exe.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Ride Planner $VERSION" --notes "Installed copies pick this up by themselves."

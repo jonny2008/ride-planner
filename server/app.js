@@ -13,13 +13,13 @@ import * as oauth from './oauth.js';
 import { estimateFtp, fitness, loadSummary, readRideFile, review, withLoad } from './rides.js';
 import { icsFor, zwoFor } from './files.js';
 import { PROVIDERS, provider } from './providers.js';
-import { SOURCES, allowed, source } from './sources.js';
+import { SOURCES, allowed, markOrigins, mergeOrigins, source, stateFor } from './sources.js';
 import { view } from './week.js';
 import { forecast, places } from './weather.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export function createApp(store, { clock = () => new Date(), ask = coach.ask, weather = forecast, background = true } = {}) {
+export function createApp(store, { clock = () => new Date(), ask = coach.ask, weather = forecast, background = true, desktop = false } = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -51,13 +51,25 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   const setConsent = on => { const c = consent(), less = c.on.some(id => !on.includes(id)); store.setDoc('sharing', { who: provided().who, on, ever: [...new Set([...c.ever, ...on])], at: clock().toISOString(), from: less ? store.messages().at(-1)?.id ?? c.from : c.from }); };
   // Agreeing to share with one company doesn't cover the next.
   const endOldConsent = () => { if (consent().on.length !== shared().length) setConsent([]); };
+  // Every service whose data may have shaped the plan as it stands, including through what was kept from it earlier.
+  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...[...s.goals, ...s.events, ...Object.values(s.locks)].map(x => x.from), ...Object.values(s.checks[today()]?.from ?? {}));
+  // Before version 0.4 none of this was marked, so on the first start anything that could be a service's counts as one.
+  if (!store.getDoc('origins', 0)) {
+    const s = store.state(), all = planOrigins(s), hit = store.rides().find(r => source(r.source) && r.best20 && Math.round(r.best20 * .95) === s.profile.ftp);
+    if (hit) s.profile.ftpFrom = [{ source: hit.source, ...(hit.via ? { via: hit.via } : {}) }];
+    const saw = consent().ever.map(id => ({ source: id })), day = s.checks[today()]; // an AI that saw a service's data may have suggested any of these
+    if (saw.length) { if (s.profile.ftp) s.profile.ftpFrom ??= saw; for (const x of [...s.goals, ...s.events]) x.from ??= saw; if (day) day.from ??= Object.fromEntries(Object.keys(day).map(k => [k, saw])); }
+    if (all.length) { store.setDoc('planned', Object.fromEntries(Object.entries(store.getDoc('planned', {})).map(([d, p]) => [d, { ...p, from: all }]))); for (const l of Object.values(s.locks)) l.from ??= all; store.save(s, { undoable: false }); store.clearUndo(); }
+    store.setDoc('origins', 1);
+  }
   // Remember what today's plan was, so the ride can be compared with it afterwards.
   function remember(v) {
     const d = v.days.find(d => d.today);
     if (!d || d.past || !v.setup) return;
     const all = store.getDoc('planned', {}), was = all[d.date];
     if (was?.kind === d.kind && was?.min === d.min) return;
-    all[d.date] = { kind: d.kind, min: d.min };
+    const s = store.state(), from = s.locks[d.date] ? s.locks[d.date].from : planOrigins(s);
+    all[d.date] = { kind: d.kind, min: d.min, ...(from?.length ? { from } : {}) };
     store.setDoc('planned', Object.fromEntries(Object.entries(all).sort().slice(-90)));
   }
   const linked = from => { const dates = Array.from({ length: 28 }, (_, i) => E.addDays(from, i)); return Object.entries(calendar.eventsFor(store, dates)).flatMap(([date, l]) => l.map(e => ({ ...e, date }))); };
@@ -79,7 +91,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     res.json({ ...v.json, withheld: withheld().map(s => s.name), canUndo: store.canUndo(), changed: before ? E.diff(before, v.plan) : undefined, messages: await messages(state), ai: aiReady(), aiName: provided().who });
   }
   async function change(week, res, make) {
-    const old = store.state(), before = (await see(old, week)).plan, next = make(old);
+    const old = store.state(), before = (await see(old, week)).plan, next = make(old, before);
     // Setup steps aren't something to undo back into.
     store.save(next, { undoable: old.setup });
     await answer(res, week, before);
@@ -130,14 +142,18 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   app.get('/api/view', async (req, res) => { await answer(res, monday(req.query.week)); catchUp(); });
   app.post('/api/change', (req, res) => {
     const week = monday(req.body?.week);
-    return change(week, res, s => applyChanges(s, req.body?.changes, ctx(week)).state);
+    return change(week, res, (s, plan) => markOrigins(s, applyChanges(s, req.body?.changes, ctx(week)).state, { origins: planOrigins(s), planned: date => plan.days.find(d => d.date === date)?.kind }));
   });
   app.post('/api/swap', async (req, res) => {
     const { a, b } = req.body ?? {}, week = monday(req.body?.week), P = (await see(store.state(), week)).plan;
     const [A, B] = [a, b].map(d => P.days.find(x => x.date === d));
     if (!A || !B || A === B || [A, B].some(x => x.past || E.KINDS[x.kind].fixed)) throw new UserError('Those two days can’t be swapped.');
     const put = (date, x) => ({ op: 'set_session', date, kind: x.kind, minutes: x.min });
-    await change(week, res, s => applyChanges(s, [put(b, A), put(a, B)], ctx(week)).state);
+    await change(week, res, s => {
+      const next = applyChanges(s, [put(b, A), put(a, B)], ctx(week)).state, origins = planOrigins(s);
+      for (const [to, was] of [[b, a], [a, b]]) { const from = s.locks[was] ? s.locks[was].from : origins; if (next.locks[to]) { if (from?.length) next.locks[to].from = from; else delete next.locks[to].from; } }
+      return next;
+    });
   });
   app.post('/api/undo', async (req, res) => {
     const week = monday(req.body?.week), before = (await see(store.state(), week)).plan;
@@ -164,6 +180,11 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   app.post('/api/rides/:id', (req, res) => {
     if (!['easy', 'steady', 'hard'].includes(req.body?.effort) || !store.rateRide(+req.params.id, req.body.effort)) throw new UserError('That ride couldn’t be updated.');
     res.json(rideList());
+  });
+  app.post('/api/estimate', async (req, res) => { // the server works it out again, so it knows whose ride it came from
+    const e = estimateFtp(store.rides(E.addDays(today(), -400)).map(r => withLoad(r, store.state().profile)), today());
+    if (!e) throw new UserError('There is no estimate yet.');
+    await change(monday(req.body?.week), res, s => { const next = applyChanges(s, [{ op: 'profile', ftp: e.watts, power: true }], ctx()).state; if (source(e.from.source)) next.profile.ftpFrom = [e.from]; return next; });
   });
   app.get('/api/trends', (req, res) => {
     const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p));
@@ -220,7 +241,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
       store.setSecret(s.id, t);
       sync(s.id).catch(() => {}); // the page shows how it went
     } catch (e) { if (!(e instanceof UserError)) console.error(e); note = 'failed'; store.setDoc('sync:' + s.id, { ...store.getDoc('sync:' + s.id, {}), error: e instanceof UserError ? e.message : 'The sign-in failed.' }); }
-    res.redirect(303, `/?${note}=${s.id}#settings`);
+    res.redirect(303, desktop ? '/signed-in.html' : `/?${note}=${s.id}#settings`); // the desktop app signs in through the rider's own browser
   });
   app.post('/api/sources/:id/sync', async (req, res) => { await sync(known(req.params.id).id); res.json(settings()); });
   app.post('/api/sources/:id/ai', (req, res) => {
@@ -275,20 +296,20 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
       endOldConsent();
       const state = store.state(), a = E.mondayOf(today());
       const closed = store.messages().filter(m => m.state === 'open');
-      closed.forEach(m => store.setMessage(m.id, { changes: m.changes, state: 'no', notes: applyChanges(state, m.changes, ctx(), AI_OPS).notes }));
+      closed.forEach(m => store.setMessage(m.id, { changes: m.changes, from: m.from, state: 'no', notes: applyChanges(state, m.changes, ctx(), AI_OPS).notes }));
       id = store.addMessage('me', text);
-      const p = provided(), share = shared(), may = allowed(share), only = { may }, kept = withheld().map(s => s.name), history = store.messages().filter(m => m.id > consent().from);
-      const list = store.rides(E.addDays(today(), -400)).filter(r => may(r.source, r.via)).map(r => withLoad(r, state.profile)), fit = fitness(list, today()), whole = !kept.length && list.length === store.rides(E.addDays(today(), -400)).length, last = fit.series.at(-1), plans = planned();
+      const p = provided(), share = shared(), may = allowed(share), seen = stateFor(state, may), only = { may }, kept = withheld().map(s => s.name), history = store.messages().filter(m => m.id > consent().from);
+      const list = store.rides(E.addDays(today(), -400)).filter(r => may(r.source, r.via)).map(r => withLoad(r, seen.profile)), fit = fitness(list, today()), whole = !kept.length && list.length === store.rides(E.addDays(today(), -400)).length, last = fit.series.at(-1), plans = planned();
       const extra = {
         shared_services: share.map(id => source(id).name), connected_but_not_shared_with_you: kept,
         fitness: last && { fitness: last.fitness, fatigue: last.fatigue, form: fit.form, days_of_history: fit.history },
-        recent_rides: list.slice(0, 10).map(r => ({ date: r.date, name: r.name, minutes: r.min, km: r.km, load: r.load, average_heart_rate: r.hr, normalised_power: r.np, felt: r.effort ?? null, ...(whole ? { planned: plans[r.date] ?? null } : {}) })),
+        recent_rides: list.slice(0, 10).map(r => ({ date: r.date, name: r.name, minutes: r.min, km: r.km, load: r.load, average_heart_rate: r.hr, normalised_power: r.np, felt: r.effort ?? null, ...(whole && !plans[r.date]?.from?.some(f => !may(f.source, f.via)) ? { planned: plans[r.date] && { kind: plans[r.date].kind, min: plans[r.date].min } } : {}) })),
       };
-      const out = await ask({ provider: p, key: store.secrets()[p.secret], signal: stop.signal, messages: coach.buildMessages(history, (await see(state, a, only)).json, (await see(state, E.addDays(a, 7), only)).json, extra, p.turns) });
+      const out = await ask({ provider: p, key: store.secrets()[p.secret], signal: stop.signal, messages: coach.buildMessages(history, (await see(seen, a, only)).json, (await see(seen, E.addDays(a, 7), only)).json, extra, p.turns) });
       if (stop.signal.aborted) throw new UserError('Stopped.', 499);
       if (share.some(id => !shared().includes(id))) throw new UserError('You stopped sharing some data, so that answer was dropped.', 409);
       const useful = applyChanges(store.state(), out.changes, ctx(), AI_OPS).count > 0;
-      store.addMessage('ai', out.reply || 'Here is what I suggest.', useful ? { changes: out.changes, state: 'open' } : null);
+      store.addMessage('ai', out.reply || 'Here is what I suggest.', useful ? { changes: out.changes, from: share.map(id => ({ source: id })), state: 'open' } : null);
     } catch (e) {
       if (id) store.dropMessage(id); // the page keeps the text so it can be sent again
       throw e;
@@ -299,16 +320,17 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     const m = store.message(+req.params.id), week = monday(req.body?.week);
     if (m?.state !== 'open') throw new UserError('That suggestion has already been answered.', 409);
     const r = applyChanges(store.state(), m.changes, ctx(), AI_OPS), use = req.body?.use === true;
-    store.setMessage(m.id, { changes: m.changes, state: use ? 'used' : 'no', notes: r.notes });
-    if (use) await change(week, res, () => r.state); else await answer(res, week);
+    store.setMessage(m.id, { changes: m.changes, from: m.from, state: use ? 'used' : 'no', notes: r.notes });
+    // An answer from before version 0.4 doesn't say what the AI had seen, so it counts as everything ever shared.
+    if (use) await change(week, res, s => markOrigins(s, r.state, { ai: m.from ?? consent().ever.map(id => ({ source: id })) })); else await answer(res, week);
   });
   app.delete('/api/chat', async (req, res) => { store.clearMessages(); await answer(res, monday(req.query.week)); });
 
   app.get('/api/export', (req, res) => {
     res.set('Content-Disposition', `attachment; filename="ride-planner-${today()}.json"`);
-    res.json({ exported: clock().toISOString(), plan: store.state(), rides: store.rides(), chat: store.messages() });
+    res.json({ exported: clock().toISOString(), plan: store.state(), rides: store.rides(), nights: store.nights(), calendars: store.feeds().map(f => ({ name: f.name, ics: f.ics })), chat: store.messages(1e9) });
   });
-  app.post('/api/wipe', (req, res) => { if (req.body?.sure !== true) throw new UserError('Not confirmed.'); store.wipe(); res.json({}); });
+  app.post('/api/wipe', async (req, res) => { if (req.body?.sure !== true) throw new UserError('Not confirmed.'); for (const s of SOURCES) store.setSecret(s.id, ''); await Promise.allSettled(Object.values(running)); store.wipe(); store.setDoc('origins', 1); res.json({}); });
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use((e, req, res, next) => {

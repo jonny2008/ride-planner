@@ -196,7 +196,7 @@ function drawServices(s) {
   const box = $('conns'), ai = s.ai.options.find(o => o.id === s.ai.provider);
   if (!box.children.length) box.innerHTML = s.sources.map(x => `<details id="c-${x.id}"${x.id === 'garmin' ? ' open' : ''}><summary>${x.name} <em></em></summary><div class="stack"><p>${HOW[x.id].gives}</p><p class="state"></p>
 <form class="stack" data-connect="${x.id}">${x.type === 'key' ? `<label>${x.id === 'garmin' ? 'Personal API key' : 'API key'}<input id="k-${x.id}" type="password" autocomplete="off"></label>` : `<label>Redirect address<input id="r-${x.id}" readonly value="http://localhost:${location.port || 80}/connect/${x.id}"></label><label>Client ID<input id="i-${x.id}" autocomplete="off" spellcheck="false"></label><label>Client secret<input id="k-${x.id}" type="password" autocomplete="off"></label>`}<p class="small">${HOW[x.id].help}</p><div class="row"><button class="go">${x.type === 'key' ? 'Save and sync' : 'Connect'}</button></div></form>
-<div class="row"><button data-sync="${x.id}">Sync now</button><button class="bare" data-off="${x.id}">Disconnect and delete its data</button></div>
+<div class="row"><button data-sync="${x.id}">Sync now</button><button class="bare" data-off="${x.id}">Disconnect and delete its data</button></div><p class="small">Your FTP and fixed days stay as they are.</p>
 ${x.id === 'intervals' ? '<div id="sendbox" class="stack"><button class="go" id="i-send">Send my sessions to intervals.icu</button><label class="tick"><input type="checkbox" id="i-auto"><span>Keep them up to date whenever my plan changes</span></label><p id="i-state" class="small"></p><p class="small">Sends this week and next. To get them on your Garmin or Wahoo, connect it in intervals.icu settings and tick “Upload planned workouts”. Only sessions sent from here are changed or removed.</p></div>' : ''}
 ${x.ai === 'ask' ? `<label class="tick"><input type="checkbox" id="ai-on-${x.id}" data-share="${x.id}"><span>Let <span class="who"></span> use this when I ask it something</span></label><p class="small no"></p>` : ''}</div></details>`).join('');
   for (const x of s.sources) {
@@ -226,7 +226,7 @@ const settings = (path, o) => run(async () => { const s = await api(path, o); dr
 function route() {
   const v = !V.setup ? 'setup' : ['rides', 'trends', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'plan';
   for (const n of ['setup', 'plan', 'rides', 'trends', 'settings']) $('v-' + n).hidden = n !== v;
-  $('tabs').hidden = !V.setup;
+  $('tabs').hidden = !V.setup; document.body.dataset.view = v;
   for (const a of $('tabs').children) a.hash === '#' + v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   return v;
 }
@@ -261,7 +261,7 @@ document.addEventListener('click', e => {
   else if (D.up) change({ op: 'raise_goal', id: D.up });
   else if (D.del) change({ op: 'remove_goal', id: D.del });
   else if (id === 'addgoal') {
-    const t = $('newgoal').value, target = { hours: 6, ftp: (V.profile.ftp ?? 200) + 15, long: 3, rest: 1, strength: 2 }[t], had = V.goals.find(g => g.type === t && target != null);
+    const t = $('newgoal').value, target = { hours: 6, ftp: (V.profile.ftpFrom ? 200 : V.profile.ftp ?? 200) + 15, long: 3, rest: 1, strength: 2 }[t], had = V.goals.find(g => g.type === t && target != null);
     const go = () => { const g = V.goals.findLast(g => g.type === t), f = g && ($('n-' + g.id) ?? $('t-' + g.id)); f?.focus(); f?.select?.(); };
     if (had) go(); else change({ op: 'add_goal', type: t, target, name: t === 'own' ? 'My goal' : 'My event' }).then(go);
   }
@@ -278,13 +278,16 @@ document.addEventListener('click', e => {
   else if (D.watch) watch(D.watch);
   else if (D.unwatch) settings('folders', { method: 'DELETE', body: { path: D.unwatch } });
   else if (id === 'd-scan') settings('folders/scan');
-  else if (D.ftp) change({ op: 'profile', ftp: +D.ftp, power: true }).then(trends);
+  else if (D.ftp) run(async () => { take(await api('estimate', { body: { week } })); await trends(); });
   else if (D.review) { const [n, d] = [D.review.slice(0, -11), D.review.slice(-10)]; location.hash = 'plan'; setTimeout(() => { $('chat').scrollIntoView(); send(`Look back at my ride “${n}” on ${show(d, { day: 'numeric', month: 'long' })}. How did it go, and should anything change?`); }, 300); }
   else if (id === 'a-off') settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: '' } });
   else if (D.place) { const p = places[+D.place]; change({ op: 'profile', lat: p.lat, lon: p.lon, place: p.name }).then(() => { $('t-list').innerHTML = ''; settings('settings', { method: 'GET' }); }); }
+  else if (id === 'u-ready') desktop.restart();
+  else if (id === 'u-check') desktop.check().then(drawUpdates);
+  else if (id === 'u-off') desktop.setKey('').then(drawUpdates);
   else if (id === 'wipe') $('wipebox').hidden = false;
   else if (id === 'wipeno') $('wipebox').hidden = true;
-  else if (id === 'wipeyes') run(async () => { await api('wipe', { body: { sure: true } }); location.hash = ''; location.reload(); });
+  else if (id === 'wipeyes') run(async () => { await api('wipe', { body: { sure: true } }); await window.desktop?.setKey(''); location.hash = ''; location.reload(); });
 });
 let places = [];
 async function sync(id) {
@@ -336,9 +339,10 @@ document.addEventListener('submit', async e => {
   const svc = e.target.dataset.connect;
   if (svc) {
     const oauth = !!$('i-' + svc), body = oauth ? { client: val('i-' + svc), secret: val('k-' + svc) } : { key: val('k-' + svc) };
-    if (oauth) run(async () => { location.href = (await api('sources/' + svc, { body })).url; });
+    if (oauth) run(async () => { location.href = (await api('sources/' + svc, { body })).url; if (window.desktop) toast('Finish signing in in your browser, then come back here.'); });
     else if (await settings('sources/' + svc, { body })) { $('k-' + svc).value = ''; sync(svc); }
   }
+  if (f === 'ukey') { const u = await desktop.setKey(val('u-key')); if (u.refused) toast(u.refused); else $('u-key').value = ''; drawUpdates(u); }
   if (f === 'folder') { if (!val('d-path')) return toast('Paste the folder’s path first.'); watch(val('d-path')); }
   if (f === 'aikey') { if (!val('a-key')) return toast('Paste your key first.'); if (await settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: val('a-key') } })) { $('a-key').value = ''; toast('Key saved. Try a message on the Plan page.'); } }
   if (f === 'me') { if (mins(val('m-late')) - mins(val('m-early')) < 60) return toast('Leave at least an hour between the earliest start and latest finish.'); await change({ op: 'profile', ftp: nul('m-ftp'), maxHr: nul('m-hr'), earliest: val('m-early'), latest: val('m-late'), prefer: val('m-prefer'), power: $('m-power').checked, trainer: $('m-trainer').checked }); await settings('settings', { method: 'GET' }); toast('Saved.'); }
@@ -354,6 +358,18 @@ $('week').addEventListener('dragend', () => { from = null; over(null); });
 
 // Pick up a new day, a fresh calendar or a finished sync when the window comes back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && V?.setup && !busy && route() === 'plan' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) load(V.thisWeek ? undefined : week); });
+// ---- The installed app: its title bar and updates
+function drawUpdates(u) {
+  $('u-ready').hidden = u.status !== 'ready'; $('u-ready').textContent = `Restart to update to ${u.next}`;
+  $('u-state').innerHTML = `You have version ${esc(u.version)}. ` + ({ latest: 'It is the newest.', checking: 'Checking…', downloading: `Downloading ${esc(u.next)}, ${u.percent}%.`, ready: `Version ${esc(u.next)} is ready and goes in when you close the app.`, off: 'Automatic updates need a key first.', error: `<span class="clash">${esc(u.error)}</span>` }[u.status] ?? '');
+  $('ukey').hidden = u.key ? u.status !== 'error' : u.status !== 'off' && u.status !== 'error'; $('u-off').hidden = !u.key; $('u-check').disabled = ['checking', 'downloading', 'ready'].includes(u.status);
+}
+if (window.desktop) {
+  document.documentElement.classList.add('desktop'); $('app').hidden = false;
+  desktop.onUpdates(drawUpdates); desktop.updates().then(drawUpdates);
+  addEventListener('focus', () => { if (V?.setup && route() === 'settings' && !/INPUT|SELECT/.test(document.activeElement?.tagName)) settings('settings', { method: 'GET' }); }); // a sign-in may have finished in the browser
+}
+
 await load();
 const back = new URLSearchParams(location.search), done = back.get('connected'), failed = back.get('failed'); // coming back from a sign-in
 if (done || failed) history.replaceState(null, '', location.pathname + location.hash);
