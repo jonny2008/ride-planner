@@ -39,6 +39,7 @@ test('the page has every file it names and loads nothing from outside', () => {
 
 test('the product name is set in one place', () => {
   assert.ok(read('index.html').includes(`<title>${NAME}`));
+  for (const f of ['index.html', 'privacy.html', '404.html']) assert.equal(read(f).match(/class="brand"[^>]*><span>(.*?)<\/span>/)[1].replace(/<\/?b>/g, ''), NAME);
   for (const f of ['index.html', 'privacy.html', '404.html']) assert.doesNotMatch(read(f), /%[A-Z]+%|undefined/, f);
   assert.ok(!readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').includes(NAME));
 });

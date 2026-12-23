@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
 
-export const NAME = 'Legroom'; // the working name for the alpha: change it here and the whole page follows
-const WORDS = { NAME, SITE: 'https://legroom.me', CONTACT: 'hello@legroom.me', OWNER: 'Johnny' };
+export const NAME = 'LegRoom'; // the working name for the alpha: change it here and the whole page follows
+const MARK = NAME.replace(/^Leg/, '<b>$&</b>'); // the name as a logo: a bold Leg and a lighter Room
+const WORDS = { NAME, MARK, SITE: 'https://legroom.me', CONTACT: 'hello@legroom.me', OWNER: 'Johnny' };
 
 export function build(out = path.join(here, 'dist')) {
   rmSync(out, { recursive: true, force: true });
