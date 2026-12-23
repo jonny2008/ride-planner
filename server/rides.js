@@ -77,7 +77,7 @@ export function best20(watts) {
 }
 export function estimateFtp(rides, today) {
   const top = rides.filter(r => r.bike && r.best20 && r.date >= addDays(today, -90)).sort((a, b) => b.best20 - a.best20)[0];
-  return top ? { watts: Math.round(top.best20 * .95), best20: top.best20, ride: top.name, date: top.date } : null;
+  return top ? { watts: Math.round(top.best20 * .95), best20: top.best20, ride: top.name, date: top.date, from: { source: top.source, via: top.via } } : null;
 }
 
 // Fitness is a slow average of daily load (42 days), fatigue a quick one (7 days). Form is the gap between them.

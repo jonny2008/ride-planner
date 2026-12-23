@@ -1,6 +1,6 @@
 # Compliance register
 
-What Ride Planner has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026. This is a careful reading of published rules, not legal advice.
+What Ride Planner has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5 and 6 from that review closed in 0.4.0. This is a careful reading of published rules, not legal advice.
 
 Update this file when a gap closes, a service is added or terms change. `.claude/agents/compliance.md` checks changes against it.
 
@@ -8,16 +8,11 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 
 | # | Gap | Where | Fix before |
 |---|---|---|---|
-| 1 | Pressing "Use … W" on the FTP estimate saves a number worked out from Garmin rides as the rider's own. It then goes to any AI, even with Garmin sharing off or a provider that may never get Garmin data. Confirmed with made-up data | `server/rides.js` `estimateFtp`, `server/coach.js` `buildMessages` | Next version |
-| 2 | Swapping two days fixes sessions chosen using Garmin or WHOOP data, and the AI then sees them as the rider's choice. Confirmed with made-up data | `server/app.js` `/api/swap` | Next version |
-| 3 | Settings says nothing under "Rides and recovery" goes to an AI unless switched on. Rides from ride folders, in that same section, go with no switch | `public/index.html` | Next version |
 | 4 | Calendar titles and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
-| 5 | "Delete everything" leaves deleted text readable in the database file. Confirmed: a ride name was still there | `server/store.js` `wipe` | Testers |
-| 6 | "Download my data" leaves out sleep and HRV nights and linked calendars, and doesn't say so | `server/app.js` `/api/export` | Testers |
 | 7 | "Delete everything" doesn't end the rider's registration with Polar. Disconnecting does | `server/app.js` `/api/wipe` | Polar users other than Johnny |
 | 8 | Rides and charts built from Garmin data don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js` | Garmin users other than Johnny |
 | 9 | No privacy note, and no warning to stop when unwell outside the AI's own instructions | App and tester guide | Testers |
-| 10 | No list of licences for the bundled packages. All 86 are permissive, but most ask for their notice to travel with the app | Installer | Testers |
+| 10 | No list of licences for the bundled packages. All 86 in 0.3.0 were permissive. 0.4.0 has 100, plus Electron and Chromium, and the new ones are unchecked, but most ask for their notice to travel with the app | Installer | Testers |
 
 ## What changes with the audience
 
