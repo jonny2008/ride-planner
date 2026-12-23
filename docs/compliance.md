@@ -1,6 +1,6 @@
 # Compliance register
 
-What Legroom (Ride Planner until 0.7.0) has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5, 6 and 11 closed in 0.4.0 and gap 12 in 0.8.0. This is a careful reading of published rules, not legal advice.
+What Legroom (Ride Planner until 0.7.0) has to follow, and where it falls short. Reviewed against version 0.3.0 on 23 December 2026, with gaps 1, 2, 3, 5, 6 and 11 closed in 0.4.0 and gap 12 in 0.8.0. Gap 13, the website's "no cookies" words, closed the same day after a check of the live site. This is a careful reading of published rules, not legal advice.
 
 Update this file when a gap closes, a service is added or terms change. `.claude/agents/compliance.md` checks changes against it.
 
@@ -8,12 +8,11 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 
 | # | Gap | Where | Fix before |
 |---|---|---|---|
-| 4 | Calendar titles and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
+| 4 | Calendar titles and times and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
 | 7 | "Delete everything" doesn't end the rider's registration with Polar. Disconnecting does | `server/app.js` `/api/wipe` | Polar users other than Johnny |
 | 8 | Rides, charts and the plan's note on your longest recent ride, when built from Garmin data, don't always name Garmin, which its brand guidelines ask for beside the data and never only inside something that folds away. The Windows app now names it beside sleep, HRV, recovery, training load and the FTP estimate. Nor do the .fit, .zwo and calendar files, when the plan in them was shaped by Garmin data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
 | 9 | No privacy note. Both apps say it isn't medical advice, on the Science page and in Settings. On 23 December 2026 the owner chose that over a line telling riders to stop when unwell, so don't add one back. The AI is still told not to suggest training through illness | App and tester guide | Testers |
 | 10 | No list of licences for the bundled packages. All 86 in 0.3.0 were permissive. 0.4.0 has 100, plus Electron and Chromium, and the new ones are unchecked, but most ask for their notice to travel with the app. The Newsreader and Figtree fonts (SIL Open Font License) ask for the same, and their licence files are inside both apps, but no screen lists them | Installer, iPhone app | Testers |
-| 13 | The website says it sets no cookies and runs no analytics scripts. `_headers` blocks outside scripts and Cloudflare's rewriting, but Bot Fight Mode or a challenge would set cookies, and Network Error Logging would send browser reports. All must be off in Cloudflare | Cloudflare settings, `site/_headers`, `site/privacy.html` | Website going live. Merging to `main` publishes it, so turn these off first, then check live headers and cookies after the first deploy and after any change to `_headers` or these settings |
 | 14 | An FTP estimate accepted, or a day fixed, in 0.3.0 from a service that was disconnected before updating to 0.4.0 left no trace of its source, so an AI can see it. Typing the FTP again and freeing the day clears it. The same goes for a 0.3.0 file with no service rides brought into the iPhone app: its FTP and goals count as typed | `server/app.js`, first start of 0.4.0, `ios/core/entry.js` | Nobody but Johnny used 0.3.0 |
 | 15 | A chat answer that arrives after "Delete everything" is saved in the emptied database. The iPhone app stops the chat first, so this is the Windows app only | `server/app.js` `/api/chat`, `/api/wipe` | Testers |
 | 16 | The iPhone app has no way to export its data, and calendar titles are on for every calendar by default | `ios/RidePlanner/Screens/SettingsView.swift`, `Core/PhoneCalendar.swift` | Testers |
@@ -21,6 +20,7 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 | 18 | `server/fit.js` writes .fit files from Garmin's public description of the format, without its software kit. Its [licence](https://developer.garmin.com/fit/download) was read only in part, and whether it covers our own writer isn't settled | `server/fit.js` | Public or paid release |
 | 19 | WHOOP's terms limit passing on its data or anything made from it without the owner's say. They don't mention a rider exporting their own plan, which WHOOP may have shaped | Session downloads | WHOOP users other than Johnny |
 | 21 | The name Legroom has only had a first look: one UK trade mark, for footwear, whose classes weren't confirmed, and an unrelated "Leg Room" app under Health & Fitness in the App Store. EU and US registers, Google Play and the Microsoft Store are unchecked | App name | Public or paid release |
+| 22 | Both apps say a chat message sends calendar titles, but each event's date, times and whether it is draining go too. The iPhone app also doesn't mention travel to work or university, which goes once the AI has set it. The website and README now say both | `public/index.html`, iPhone `SettingsView.swift` and `CoachView.swift` | Testers |
 
 ## What changes with the audience
 
