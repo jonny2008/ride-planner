@@ -9,6 +9,7 @@ final class AppModel {
     private(set) var rides: RideList?
     private(set) var trends: Trends?
     private(set) var settings: AppSettings?
+    private(set) var science: Science?
     private(set) var calendars: [CalendarChoice] = []
     private(set) var calendarAllowed = false
     private(set) var calendarRefused = false
@@ -202,6 +203,7 @@ final class AppModel {
 
     // MARK: - Settings
 
+    func loadScience() async { if science == nil { await attempt { science = try await send("GET", "/api/science") } } }
     func loadSettings() async { await attempt { settings = try await send("GET", "/api/settings") } }
     func setting(_ method: String, _ path: String, _ body: [String: Any]? = nil) async -> Bool {
         let done = await attempt { settings = try await send(method, path, body) }

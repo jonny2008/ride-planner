@@ -60,6 +60,7 @@ private struct TrendSections: View {
         if let estimate = trends.ftp.estimate, abs(estimate.watts - (trends.ftp.now ?? 0)) >= 3 {
             Section {
                 Text("Your best 20 minutes suggests an FTP of \(estimate.watts) W\(trends.ftp.now.map { ". You have \($0) W set" } ?? "").")
+                NavigationLink("How close is it?") { TopicView(id: "ftp") }
                 Button("Use \(estimate.watts) W") { Task { await model.useEstimate() } }
             }
         }
@@ -72,6 +73,7 @@ private struct TrendSections: View {
                 .chartForegroundStyleScale(["Fitness": Color.fitness, "Fatigue": Color.fatigue])
                 .frame(height: 170).padding(.vertical, 6)
                 Text(trends.history < 42 ? "This needs six weeks of rides before it means much. You have \(many(trends.history, "day"))." : "Form is \(trends.form ?? 0). Below zero means you are carrying fatigue.").font(.footnote).foregroundStyle(.secondary)
+                NavigationLink("What these can and can’t tell you") { TopicView(id: "load") }.font(.subheadline)
             }
         }
         nights("Sleep", "Hours", trends.days.filter { $0.sleep != nil }, \.sleep, note: nil)

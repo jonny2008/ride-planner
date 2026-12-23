@@ -52,6 +52,12 @@ struct Trends: Decodable {
     var series: [Point], form: Int?, history: Int, days: [Night], hrvFrom: String?, ftp: Ftp
 }
 
+struct Science: Decodable {
+    struct Topic: Decodable, Identifiable { var id: String, title: String, level: String, who: String?, does: String, found: String?, unsure: String, sources: [Paper] }
+    struct Paper: Decodable, Identifiable { var authors: String, year: Int, about: String, url: String, full: Bool; var id: String { url } }
+    var checked: String, levels: [String: [String]], topics: [Topic]
+}
+
 struct AppSettings: Decodable { var sources: [Source]; var sent: Sent; var ai: AI; var profile: Profile }
 struct Source: Decodable, Identifiable {
     var id: String, name: String, type: String, ai: String, sharing: Bool, stored: Bool, on: Bool, busy: Bool
