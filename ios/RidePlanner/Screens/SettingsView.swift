@@ -11,31 +11,31 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Page {
                 if let settings = model.settings {
                     Section {
                         ForEach(settings.sources.filter { Services.onPhone.contains($0.id) || $0.stored }) { source in
                             NavigationLink { SourceView(id: source.id) } label: { LabeledContent(source.name, value: source.on ? source.error == nil ? "Connected" : "Needs attention" : source.stored ? "Data kept" : "Not connected") }
                         }
                         NavigationLink { AIView() } label: { LabeledContent("AI coach", value: settings.ai.ready ? settings.ai.options.first { $0.id == settings.ai.provider }?.name ?? "" : "Not set up") }
-                    } header: { Text("Connections") } footer: { Text("Nothing from a connected service goes to an AI unless you switch it on.") }
+                    } header: { Heading("Connections") } footer: { Footnote("Nothing from a connected service goes to an AI unless you switch it on.") }
                 }
                 calendars
                 Section {
                     Toggle("Morning reminder", isOn: $reminder)
                     if reminder { DatePicker("Time", selection: Binding(get: { Clock.date(reminderTime) }, set: { reminderTime = Clock.minutes($0) }), displayedComponents: .hourAndMinute) }
-                } footer: { Text("Shows that day’s session. It covers up to two weeks after you last opened the app.") }
-                if let profile = model.settings?.profile { Section("You") { NavigationLink("Your riding details") { ProfileView(profile: profile) } } }
+                } footer: { Footnote("Shows that day’s session. It covers up to two weeks after you last opened the app.") }
+                if let profile = model.settings?.profile { Section(header: Heading("You")) { NavigationLink("Your riding details") { ProfileView(profile: profile) } } }
                 Section {
                     Button("Bring my plan from the computer") { importing = true }
                     Button("Delete everything", role: .destructive) { wiping = true }
-                } header: { Text("Your data") } footer: { Text("Your plan and rides are stored on this iPhone, and your keys in its keychain. They are left out of iCloud backups. Bringing a plan over replaces the one here. The computer’s file holds sleep, heart, calendar and chat data in plain text, so send it by cable and delete it afterwards.") }
-                Section { NavigationLink("The science") { ScienceView() } } footer: { Text("The recovery score is a simple rule made for this app. It is not a score from Garmin, or medical advice. Stop riding and get medical help if you feel unwell. Weather by [Open-Meteo.com](https://open-meteo.com/). Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").") }
+                } header: { Heading("Your data") } footer: { Footnote("Your plan and rides are stored on this iPhone, and your keys in its keychain. They are left out of iCloud backups. Bringing a plan over replaces the one here. The computer’s file holds sleep, heart, calendar and chat data in plain text, so send it by cable and delete it afterwards.") }
+                Section { NavigationLink("The science") { ScienceView() } } footer: { Footnote("The recovery score is a simple rule made for this app. It is not a score from Garmin, or medical advice. Weather by [Open-Meteo.com](https://open-meteo.com/). Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").") }
             }
             .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task { await model.loadSettings() }
-            .onChange(of: reminder) { Task { if reminder, !(await Reminders.ask()) { reminder = false; model.problem = "Notifications are off for Ride Planner. Turn them on in the Settings app first." }; await remind() } }
+            .onChange(of: reminder) { Task { if reminder, !(await Reminders.ask()) { reminder = false; model.problem = "Notifications are off for \(Product.name). Turn them on in the Settings app first." }; await remind() } }
             .onChange(of: reminderTime) { Task { await remind() } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in if case .success(let file) = result { Task { if await model.importPlan(file) { dismiss() } } } }
             .confirmationDialog("Delete your plan, rides, chat and keys from this iPhone? This can’t be undone.", isPresented: $wiping, titleVisibility: .visible) { Button("Delete it all", role: .destructive) { Task { await model.wipe(); dismiss() } } }
@@ -47,13 +47,13 @@ struct SettingsView: View {
         Section {
             if model.calendarAllowed {
                 ForEach(model.calendars) { choice in
-                    Toggle(isOn: Binding(get: { choice.used }, set: { on in Task { await model.use(choice, on) } })) { VStack(alignment: .leading) { Text(choice.name); Text(choice.account).font(.footnote).foregroundStyle(.secondary) } }
+                    Toggle(isOn: Binding(get: { choice.used }, set: { on in Task { await model.use(choice, on) } })) { VStack(alignment: .leading) { Text(choice.name); Text(choice.account).font(.note).foregroundStyle(Color.mute) } }
                 }
-                if model.calendars.isEmpty { Text("No calendars on this iPhone yet").foregroundStyle(.secondary) }
+                if model.calendars.isEmpty { Text("No calendars on this iPhone yet").foregroundStyle(Color.mute) }
             } else if model.calendarRefused {
                 Button("Allow calendar access in Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
             } else { Button("Use my iPhone calendar") { Task { await model.askForCalendar() } } }
-        } header: { Text("Calendars to plan around") } footer: { Text("Any account on your iPhone works, including Outlook and Google. Add one in the Settings app, under Apps, Calendar, Calendar Accounts. The Outlook app’s own calendar only shows if that account is added there too.") }
+        } header: { Heading("Calendars to plan around") } footer: { Footnote("Any account on your iPhone works, including Outlook and Google. Add one in the Settings app, under Apps, Calendar, Calendar Accounts. The Outlook app’s own calendar only shows if that account is added there too.") }
     }
 }
 
@@ -69,24 +69,24 @@ private struct SourceView: View {
     @State private var removing = false
 
     var body: some View {
-        Form {
+        Page {
             if let settings = model.settings, let source = settings.sources.first(where: { $0.id == id }) {
                 let ai = settings.ai.options.first { $0.id == settings.ai.provider }
                 if Services.onPhone.contains(id) { Section {
                     if model.syncing.contains(id) { HStack(spacing: 10) { ProgressView(); Text("Syncing") } } else if let error = source.error { Text(error).foregroundStyle(Color.hard) } else if source.on { Text(state(source)) }
                     if source.on { Button("Sync now") { Task { await model.sync(source) } }.disabled(model.syncing.contains(id)) }
-                } footer: { Text(id == "garmin" ? "Reads your sleep, HRV and rides." : "Reads rides from other services, and can put your sessions on your Garmin or Wahoo. Rides that reached it from Strava or Garmin are skipped.") } } else { Section { Text("These rides came over from your computer. \(source.name) can’t be connected on the iPhone yet.") } }
+                } footer: { Footnote(id == "garmin" ? "Reads your sleep, HRV and rides." : "Reads rides from other services, and can put your sessions on your Garmin or Wahoo. Rides that reached it from Strava or Garmin are skipped.") } } else { Section { Text("These rides came over from your computer. \(source.name) can’t be connected on the iPhone yet.") } }
                 if Services.onPhone.contains(id), !source.on || source.error != nil {
                     Section {
                         SecureField(id == "garmin" ? "Personal API key" : "API key", text: $key)
                         Button("Connect") { Task { if await model.connect(source, key: key) { key = "" } } }.disabled(key.isEmpty || model.syncing.contains(id))
                         Link(id == "garmin" ? "Make a key at Garmin Connect" : "Find your key at intervals.icu", destination: URL(string: id == "garmin" ? "https://connect.garmin.com/app/settings/personalApiToken" : "https://intervals.icu/settings")!)
-                    } footer: { Text(id == "garmin" ? "The key is for your own, non-commercial use, and Garmin says not to share it." : "It is near the bottom, under Developer Settings.") }
+                    } footer: { Footnote(id == "garmin" ? "The key is for your own, non-commercial use, and Garmin says not to share it." : "It is near the bottom, under Developer Settings.") }
                 }
                 if source.ai == "ask", source.on || source.stored {
                     Section {
                         Toggle("Let \(ai?.who ?? "the AI") use this", isOn: Binding(get: { source.sharing }, set: { on in Task { _ = await model.setting("POST", "/api/sources/\(id)/ai", ["on": on]) } })).disabled(ai?.garmin != true)
-                    } footer: { Text(ai?.garmin == true ? "Off unless you turn it on, and off again if you change to another AI company. When off, the AI gets a plan worked out without this data." : "Not available with \(ai?.name ?? "this AI"), because what you send may be used for training. Groq, OpenAI and Claude can use it.") }
+                    } footer: { Footnote(ai?.garmin == true ? "Off unless you turn it on, and off again if you change to another AI company. When off, the AI gets a plan worked out without this data." : "Not available with \(ai?.name ?? "this AI"), because what you send may be used for training. Groq, OpenAI and Claude can use it.") }
                 }
                 if id == "intervals", source.on { sending(settings.sent) }
                 if source.on || source.stored { Section { Button("Disconnect and delete its data", role: .destructive) { removing = true } } }
@@ -105,7 +105,7 @@ private struct SourceView: View {
             Button("Send my sessions now") { Task { if await model.setting("POST", "/api/send", [:]) { model.note = "Sent" } } }
             Toggle("Keep them up to date", isOn: Binding(get: { sent.auto }, set: { on in Task { _ = await model.setting("POST", "/api/send", ["auto": on]) } }))
             if let error = sent.error { Text(error).foregroundStyle(Color.hard) }
-        } header: { Text("Sessions on your bike computer") } footer: { Text("Sends this week and next. Connect Garmin or Wahoo in intervals.icu settings and tick “Upload planned workouts”. Use this on either your iPhone or your computer, not both, or they replace each other’s sessions.") }
+        } header: { Heading("Sessions on your bike computer") } footer: { Footnote("Sends this week and next. Connect Garmin or Wahoo in intervals.icu settings and tick “Upload planned workouts”. Use this on either your iPhone or your computer, not both, or they replace each other’s sessions.") }
     }
 }
 
@@ -115,19 +115,19 @@ private struct AIView: View {
     @State private var saving = false
 
     var body: some View {
-        Form {
+        Page {
             if let ai = model.settings?.ai, let chosen = ai.options.first(where: { $0.id == ai.provider }) {
                 Section {
                     Picker("AI", selection: Binding(get: { ai.provider }, set: { new in key = ""; Task { _ = await model.setting("POST", "/api/ai", ["provider": new]) } })) {
-                        ForEach(ai.options) { option in VStack(alignment: .leading) { Text(option.name); Text(option.price).font(.footnote).foregroundStyle(.secondary) }.tag(option.id) }
+                        ForEach(ai.options) { option in VStack(alignment: .leading) { Text(option.name); Text(option.price).font(.note).foregroundStyle(Color.mute) }.tag(option.id) }
                     }
                     .pickerStyle(.inline).labelsHidden()
-                } footer: { Text("Prices and limits were checked in December 2026 and can change.") }
+                } footer: { Footnote("Prices and limits were checked in December 2026 and can change.") }
                 Section {
                     SecureField(chosen.key ? "Key saved" : "\(chosen.who) API key", text: $key)
                     Button("Save key") { saving = true; Task { if await model.setting("POST", "/api/ai", ["provider": chosen.id, "key": key]) { key = ""; model.note = "Key saved" }; saving = false } }.disabled(key.isEmpty || saving)
                     if chosen.key { Button("Remove key", role: .destructive) { Task { _ = await model.setting("POST", "/api/ai", ["provider": chosen.id, "key": ""]) } } } else if let url = URL(string: chosen.keys) { Link("Get your \(chosen.who) key", destination: url) }
-                } footer: { Text("\(chosen.about) \(chosen.data)\n\nEach message sends \(chosen.who) your plan, goals, riding details, calendar titles, check-in, recovery, training load, rides and recent chat. Each connected service has its own switch.") }
+                } footer: { Footnote("\(chosen.about) \(chosen.data)\n\nEach message sends \(chosen.who) your plan, goals, riding details, calendar titles, check-in, recovery, training load, rides and recent chat. Each connected service has its own switch.") }
             }
         }
         .navigationTitle("AI coach").navigationBarTitleDisplayMode(.inline)
@@ -149,14 +149,14 @@ private struct ProfileView: View {
     @State private var found: [Place] = []
 
     var body: some View {
-        Form {
+        Page {
             Section {
                 LabeledContent("FTP in watts") { TextField("Not set", value: $ftp, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 LabeledContent("Highest heart rate") { TextField("Not set", value: $heart, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 Toggle("I have a power meter", isOn: $power)
                 Toggle("I can ride indoors", isOn: $trainer)
             }
-            Section("When you can ride") {
+            Section(header: Heading("When you can ride")) {
                 DatePicker("Earliest start", selection: $earliest, displayedComponents: .hourAndMinute)
                 DatePicker("Latest finish", selection: $latest, displayedComponents: .hourAndMinute)
                 Picker("Best time", selection: $prefer) { Text("Any time").tag("any"); Text("Mornings").tag("morning"); Text("Evenings").tag("evening") }
@@ -164,7 +164,7 @@ private struct ProfileView: View {
             Section {
                 HStack { TextField("Search for a town", text: $town).onSubmit(search); Button("Search", action: search).disabled(town.count < 2) }
                 ForEach(found) { place in Button(place.name) { Task { if await model.change(Op("profile", ["lat": place.lat, "lon": place.lon, "place": place.name])) { found = []; town = ""; model.note = "Using \(place.name)"; await model.loadSettings() } } } }
-            } header: { Text("Daylight and weather") } footer: { Text(profile.place.isEmpty ? "Using London for daylight, with no weather, until you pick a town." : "Using \(model.settings?.profile.place ?? profile.place).") }
+            } header: { Heading("Daylight and weather") } footer: { Footnote(profile.place.isEmpty ? "Using London for daylight, with no weather, until you pick a town." : "Using \(model.settings?.profile.place ?? profile.place).") }
         }
         .navigationTitle("Your riding details").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) } }

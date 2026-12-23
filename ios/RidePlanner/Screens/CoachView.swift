@@ -20,18 +20,18 @@ struct CoachView: View {
                         }
                         if let asking = model.asking {
                             bubble(asking, mine: true)
-                            HStack(spacing: 8) { ProgressView(); Text("Thinking about your week").foregroundStyle(.secondary) }
+                            HStack(spacing: 8) { ProgressView(); Text("Thinking about your week").foregroundStyle(Color.mute) }
                         }
                         if let plan = model.plan {
                             if !plan.ai { setUp } else if plan.messages.isEmpty, model.asking == nil { chips }
-                            if plan.ai, !plan.withheld.isEmpty { Text("Not shared with the AI: \(plan.withheld.joined(separator: ", ")). You can change that in Settings.").font(.footnote).foregroundStyle(.secondary) }
+                            if plan.ai, !plan.withheld.isEmpty { Text("Not shared with the AI: \(plan.withheld.joined(separator: ", ")). You can change that in Settings.").font(.note).foregroundStyle(Color.mute) }
                         }
-                        if let problem = model.chatProblem { Text(problem).font(.subheadline).foregroundStyle(Color.hard) }
+                        if let problem = model.chatProblem { Text(problem).font(.small) }
                         Color.clear.frame(height: 1).id("end")
                     }
                     .padding(16)
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(Color.page).font(.text).foregroundStyle(Color.ink)
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: model.plan?.messages.count) { withAnimation { scroll.scrollTo("end") } }
                 .onChange(of: model.asking) { withAnimation { scroll.scrollTo("end") } }
@@ -56,52 +56,51 @@ struct CoachView: View {
 
     private func bubble(_ text: String, mine: Bool) -> some View {
         Text(text).textSelection(.enabled)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .foregroundStyle(mine ? Color.ink : .primary)
-            .background(mine ? Color.band : Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
+            .padding(.horizontal, mine ? 14 : 0).padding(.vertical, 10)
+            .background(mine ? Color.easy : .clear, in: .rect(cornerRadius: 14))
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
             .padding(mine ? .leading : .trailing, 40)
     }
 
     private func offer(_ message: Message, _ notes: [String]) -> some View {
-        Card {
-            Text(message.state == "open" ? "Suggested changes" : message.state == "used" ? "Applied" : "Not used").fontWeight(.bold)
-            ForEach(Array(notes.enumerated()), id: \.offset) { _, note in Text(note).font(.subheadline) }
+        Panel {
+            Text(message.state == "open" ? "Suggested changes" : message.state == "used" ? "Applied" : "Not used").font(.strong)
+            ForEach(Array(notes.enumerated()), id: \.offset) { _, note in Text(note).font(.small) }
             if message.state == "open" {
                 if let moves = message.moves {
-                    Text("What would move").font(.subheadline.weight(.bold))
-                    if moves.isEmpty { Text("The sessions stay the same.").font(.subheadline).foregroundStyle(.secondary) }
-                    ForEach(Array(moves.enumerated()), id: \.offset) { _, move in Text("\(move.next == true ? "Next " : "")\(move.day): \(move.to)").font(.subheadline).foregroundStyle(.secondary) }
+                    Text("What would move").font(.smallStrong)
+                    if moves.isEmpty { Text("The sessions stay the same.").font(.small).foregroundStyle(Color.mute) }
+                    ForEach(Array(moves.enumerated()), id: \.offset) { _, move in Text("\(move.next == true ? "Next " : "")\(move.day): \(move.to)").font(.small).foregroundStyle(Color.mute) }
                 }
                 HStack {
-                    Button("Apply") { Task { await model.answer(message, use: true) } }.buttonStyle(.borderedProminent)
-                    Button("No thanks") { Task { await model.answer(message, use: false) } }.buttonStyle(.bordered)
+                    Button("Apply") { Task { await model.answer(message, use: true) } }.buttonStyle(.filled)
+                    Button("No thanks") { Task { await model.answer(message, use: false) } }.buttonStyle(.outlined)
                 }
             }
         }
     }
 
     private var setUp: some View {
-        Card {
+        Panel {
             Text("Add an AI to start").font(.heading)
-            Text("Pick one and paste its key. Some are free. Everything else in the app works without it.").foregroundStyle(.secondary)
-            Button("Open Settings") { showSettings = true }.buttonStyle(.borderedProminent)
+            Text("Pick one and paste its key. Some are free. Everything else in the app works without it.").foregroundStyle(Color.mute)
+            Button("Open Settings") { showSettings = true }.buttonStyle(.filled)
         }
     }
     private var chips: some View {
-        VStack(alignment: .leading, spacing: 8) { ForEach(starters, id: \.self) { text in Button(text) { send(text) }.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.primary) } }
+        VStack(alignment: .leading, spacing: 8) { ForEach(starters, id: \.self) { text in Button(text) { send(text) }.buttonStyle(.outlined) } }
     }
     private var composer: some View {
         @Bindable var model = model
         return HStack(alignment: .bottom, spacing: 8) {
             TextField("Message", text: $model.draft, axis: .vertical).lineLimit(1...5).focused($typing)
-                .padding(.horizontal, 14).padding(.vertical, 10).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
+                .padding(.horizontal, 14).padding(.vertical, 10).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color.ink, lineWidth: 1.5) }
             if model.asking != nil {
                 Button("Stop", systemImage: "stop.circle.fill") { model.stopAsking() }.labelStyle(.iconOnly).font(.system(size: 34))
             } else {
                 Button("Send", systemImage: "arrow.up.circle.fill") { send(model.draft) }.labelStyle(.iconOnly).font(.system(size: 34)).disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8).background(Color(.systemGroupedBackground))
+        .padding(.horizontal, 12).padding(.vertical, 8).background(Color.page).font(.text)
     }
 }
