@@ -5,6 +5,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { diff, links } from '../shared/engine.js';
+import { LEVELS, TOPICS } from '../shared/science.js';
 import { NAME, build } from '../site/build.mjs';
 
 const out = build(mkdtempSync(path.join(tmpdir(), 'ride-site-'))), read = f => readFileSync(path.join(out, f), 'utf8');
@@ -47,4 +48,10 @@ test('a bad night and heavy legs each take over the connection lines', () => {
   assert.deepEqual(turned({}), []);
   assert.deepEqual(turned({ sleep: sample.TWISTS.sleep.sleep }), ['sleep']);
   assert.deepEqual(turned({ legs: 'heavy' }), ['legs']);
+});
+
+test('the ratings on the page match the Science page', () => {
+  const shown = [...read('index.html').matchAll(/<dt>([^<]+)<\/dt><dd><b>([^<]+)<\/b>/g)];
+  assert.deepEqual(shown.map(m => m[2]), Object.values(LEVELS).map(l => l[0]));
+  for (const [, title, level] of shown) assert.equal(LEVELS[TOPICS.find(t => t.title === title).level][0], level, title);
 });
