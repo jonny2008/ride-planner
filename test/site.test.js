@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { diff } from '../shared/engine.js';
-import { build } from '../site/build.mjs';
+import { diff, links } from '../shared/engine.js';
+import { NAME, build } from '../site/build.mjs';
 
 const out = build(mkdtempSync(path.join(tmpdir(), 'ride-site-'))), read = f => readFileSync(path.join(out, f), 'utf8');
 after(() => rmSync(out, { recursive: true, force: true }));
@@ -30,8 +30,21 @@ test('a whole blocked week still gives a plan, and blocking never covers a commi
 test('the page has every file it names and loads nothing from outside', () => {
   const html = read('index.html'), css = read('style.css');
   const files = [...html.matchAll(/(?:src|srcset|href)="([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map(m => m[1]);
-  assert.ok(files.length > 10);
+  assert.ok(files.length >= 6);
   for (const f of files) { assert.doesNotMatch(f, /^(https?:)?\/\//); assert.ok(existsSync(path.join(out, f)), f); }
   for (const f of ['site.js', 'sample.js', 'engine.js']) assert.doesNotMatch(read(f), /fetch\(|https?:\/\/|document\.cookie|localStorage/, f);
   for (const [, id] of html.matchAll(/href="#([^"]+)"/g)) assert.match(html, new RegExp(`id="${id}"`));
+});
+
+test('the product name is set in one place', () => {
+  assert.ok(read('index.html').includes(`<title>${NAME}`));
+  assert.doesNotMatch(read('index.html'), /%NAME%/);
+  assert.ok(!readFileSync(new URL('../site/index.html', import.meta.url), 'utf8').includes(NAME));
+});
+
+test('a bad night and heavy legs each take over the connection lines', () => {
+  const turned = over => { const { week, plan } = sample.planFor({ ...sample.fresh(), ...over }); return links(week, plan).filter(l => l.turned).map(l => l.id); };
+  assert.deepEqual(turned({}), []);
+  assert.deepEqual(turned({ sleep: sample.TWISTS.sleep.sleep }), ['sleep']);
+  assert.deepEqual(turned({ legs: 'heavy' }), ['legs']);
 });

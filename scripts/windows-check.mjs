@@ -57,6 +57,16 @@ assert.equal(await p.js(`fetch('/api/view').then(r => r.json()).then(v => v.prof
 say('The earlier FTP and goal are there');
 assert.equal(await p.js(`document.fonts.ready.then(() => [...document.fonts].some(f => f.status === 'loaded'))`), true, 'fonts');
 await wait(1500); await p.shot('1-plan'); desktop('2-desktop');
+// A folder made to look like a plugged-in Garmin. The app should find it as a drive and put the sessions there.
+const garmin = path.resolve('pretend-garmin'), inbox = path.join(garmin, 'GARMIN', 'NewFiles');
+mkdirSync(inbox, { recursive: true }); writeFileSync(path.join(garmin, 'GARMIN', 'GarminDevice.xml'), '<Device><Model><Description>Edge test</Description></Model></Device>');
+execFileSync('subst', ['R:', garmin]);
+await p.js(`document.getElementById('week').querySelector('.pick[draggable]').click()`); await p.js(`document.getElementById('take-day').click()`);
+await until('the pretend Garmin', () => p.js(`document.querySelector('#t-garmin')?.textContent.includes('Edge test')`), 30);
+await p.js(`document.getElementById('t-g').open = true`); await p.shot('5-device'); await p.js(`document.querySelector('[data-t=copy]').click()`);
+await until('the sessions on it', () => readdirSync(inbox).some(f => f.endsWith('.fit')), 30);
+execFileSync('subst', ['R:', '/D']); await p.js(`document.querySelector('[data-t=close]').click()`);
+say(`It put ${readdirSync(inbox).length} sessions on a pretend Garmin`);
 await p.js(`location.hash = 'settings'`); await wait(800);
 await p.js(`document.getElementById('app').scrollIntoView()`);
 

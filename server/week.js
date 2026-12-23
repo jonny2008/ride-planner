@@ -26,7 +26,7 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
         ...state.events.filter(e => e.date === date).map(e => ({ ...e, own: true })),
       ].sort((a, b) => a.start - b.start);
       const w = forecast?.[date];
-      return { events: all.filter(e => !e.ignore), ignored: all.filter(e => e.ignore).length, done: older.filter(r => r.date === date).reverse(), rain: !!w?.rain, ice: !!w?.ice, ...sunTimes(E.parseDate(date), p.lat ?? LONDON.lat, p.lon ?? LONDON.lon) };
+      return { events: all.filter(e => !e.ignore), ignored: all.filter(e => e.ignore).length, done: older.filter(r => r.date === date).reverse(), rain: !!w?.rain, ice: !!w?.ice, forecast: !!w, ...sunTimes(E.parseDate(date), p.lat ?? LONDON.lat, p.lon ?? LONDON.lon) };
     }),
   };
   return { week, load, from: { sleep: own.sleep == null ? nameOf(night.sleepFrom) : null, hrv: own.hrv == null && night.hrv ? nameOf(night.hrvFrom) : null } };
@@ -48,7 +48,7 @@ export function view(store, state, monday, opts) {
       })),
       goals: state.goals.map(g => ({ ...g, progress: E.progress(week, P, g) })),
       season: E.season(state.goals, E.iso(opts?.now ?? new Date())),
-      verdict: E.verdict(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup,
+      verdict: E.verdict(week, P), links: E.links(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup,
     },
   };
 }

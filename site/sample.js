@@ -38,7 +38,7 @@ export function weekFor(state) {
     goals: [{ type: 'ftp', target: 255 }, { type: 'hours', target: 7 }, { type: 'rest', target: 1 }],
     days: dates.map((_, i) => {
       const own = commitments(state, i), busy = PARTS.flatMap((p, n) => state.blocked.includes(`${i}-${n}`) ? gaps(i, n, own).map(([start, end]) => ({ title: 'Busy', start, end })) : []);
-      return { events: [...own, ...busy].sort((a, b) => a.start - b.start), done: [], rain: wet.includes(i), ice: false, dawn: 370, dusk: 1195 };
+      return { events: [...own, ...busy].sort((a, b) => a.start - b.start), done: [], rain: wet.includes(i), ice: false, forecast: true, dawn: 370, dusk: 1195 };
     }),
   };
 }

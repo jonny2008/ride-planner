@@ -158,3 +158,16 @@ test('every session has steps that can be followed with or without a power meter
   assert.deepEqual([E.ways({}), E.ways({ power: true, maxHr: 180 }), E.wayFor({ maxHr: 180 }, 'power')], [['effort'], ['power', 'hr', 'effort'], 'hr']);
   assert.match(E.target({ maxHr: 190 }, 'threshold', 65), /8 out of 10 effort, about 163 to 177 bpm/);
 });
+test('the connection lines name the input that really changed today', () => {
+  const lines = over => { const w = week(over); return E.links(w, E.plan(w)); }, turned = over => lines(over).filter(l => l.turned).map(l => l.id);
+  const free = { days: week().days.map((d, i) => i === 1 ? { ...d, events: [], forecast: true } : d) };
+  assert.deepEqual(lines(free).map(l => [l.id, l.text, l.turned]), [['calendar', 'Nothing booked', false], ['sleep', '7.5 hours', false], ['hrv', 'Balanced', false], ['legs', 'Normal', false], ['weather', 'No heavy rain', false]]);
+  assert.deepEqual(turned({ ...free, check: { sleep: 4, hrv: 'balanced', legs: 'ok' } }), ['sleep']);
+  assert.deepEqual(turned({ ...free, check: { sleep: 7.5, hrv: 'balanced', legs: 'heavy' } }), ['legs']);
+  assert.ok(turned({ ...free, check: { sleep: 3, hrv: 'low', legs: 'heavy' } }).length, 'several at once still name at least one');
+  assert.deepEqual(turned({ days: week().days.map((d, i) => i === 1 ? { ...d, events: [{ title: 'Trip', start: 0, end: 1440 }] } : d) }), ['calendar']);
+  assert.ok(!lines({ check: null }).some(l => ['sleep', 'hrv', 'legs', 'weather'].includes(l.id)), 'nothing is shown that isn’t known');
+});
+test('there are no connection lines when the day is not the plan’s to choose', () => {
+  for (const over of [{ today: -1 }, { today: 7 }, { locks: { '2027-01-19': { kind: 'endurance', min: 60 } } }]) { const w = week(over); assert.equal(E.links(w, E.plan(w)), null); }
+});

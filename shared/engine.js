@@ -338,6 +338,29 @@ export function reasons(week, P, i) {
   return out;
 }
 
+// What today's session hangs on, for the connection lines: [{ id, name, text, turned }]. Null when the day isn't the plan's to choose.
+// `turned` is worked out, not guessed: put an ordinary value in that input's place, and today's session comes out different.
+export function links(week, P) {
+  const now = week.today, x = P.days[now], day = week.days[now], c = week.check ?? {};
+  if (!x || x.past || x.locked || x.kind === 'event') return null;
+  const today = d => w => ({ ...w, days: w.days.map((o, i) => i === now ? { ...o, ...d } : o) }), check = d => w => ({ ...w, check: { ...w.check, ...d } });
+  const events = [...day.events].sort((a, b) => a.start - b.start), before = events.filter(e => x.start != null && e.end <= x.start), after = events.find(e => x.start != null && e.start >= x.start);
+  const out = [{ id: 'calendar', name: 'Calendar', odd: events.length > 0, usual: today({ events: [] }),
+    text: !events.length ? 'Nothing booked' : before.length ? `Free after ${hm(Math.max(...before.map(e => e.end)))}` : after ? `Free until ${hm(after.start)}` : events[0].title + (events.length > 1 ? ` and ${events.length - 1} more` : '') }];
+  if (c.sleep != null) out.push({ id: 'sleep', name: 'Sleep', text: count(+c.sleep.toFixed(1), 'hour'), odd: c.sleep < 7, usual: check({ sleep: 7.5 }) });
+  if (c.hrv) out.push({ id: 'hrv', name: 'HRV', text: c.hrv[0].toUpperCase() + c.hrv.slice(1), odd: c.hrv !== 'balanced', usual: check({ hrv: 'balanced' }) });
+  if (c.legs) out.push({ id: 'legs', name: 'Legs', text: { heavy: 'Heavy', ok: 'Normal', fresh: 'Fresh' }[c.legs], odd: c.legs === 'heavy', usual: check({ legs: 'ok' }) });
+  if (week.load === 'heavy') out.push({ id: 'load', name: 'Last 7 days', text: 'Heavy', odd: true, usual: w => ({ ...w, load: 'usual' }) });
+  if (day.forecast) out.push({ id: 'weather', name: 'Weather', text: day.ice ? 'Could be icy' : day.rain ? 'Rain' : 'No heavy rain', odd: !!(day.ice || day.rain), usual: today({ rain: false, ice: false }) });
+  const odd = out.filter(l => l.odd), without = list => { const d = list.length ? plan(list.reduce((w, l) => l.usual(w), week)).days[now] : x; return `${d.kind} ${d.min}`; }, is = without([]);
+  let turned = odd.filter(l => without([l]) !== is);
+  if (!turned.length && odd.length > 1) { // two at once can hide each other, so look at each on its own
+    const plain = without(odd);
+    if (plain !== is) { turned = odd.filter(l => without(odd.filter(o => o !== l)) !== plain); if (!turned.length) turned = odd; }
+  }
+  return out.map(l => ({ id: l.id, name: l.name, text: l.text, turned: turned.includes(l) }));
+}
+
 export function progress(week, P, g) {
   const D = P.days, total = D.reduce((a, d) => a + d.min, 0) / 60;
   const hard = D.filter(d => d.kind === 'hard' || KINDS[d.kind]?.hard).length, long = Math.max(...D.map(d => d.min));
