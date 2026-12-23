@@ -13,6 +13,7 @@
     "app": "electron .",
     "test": "node --test test/*.test.js",
     "build": "electron-builder --win --x64 --publish never"
+    "website": "node --test test/site.test.js && node site/build.mjs",
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
