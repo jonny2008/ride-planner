@@ -89,8 +89,11 @@ export function trips(week, i) {
     const last = out.at(-1);
     if (last && e.start - last.to < 2 * t + 120) last.to = Math.max(last.to, e.end); else out.push({ from: e.start, to: e.end });
   }
-  const leg = (home, start, end) => { const bad = week.profile.cycleIn ? skyAt(week, i, start, end) : ''; return { home, start, end, ride: !!week.profile.cycleIn && !bad, bad }; };
-  return out.flatMap(({ from, to }) => [from > 0 && leg(false, Math.max(0, from - t), from), to < 1440 && leg(true, to, Math.min(1440, to + t))].filter(Boolean));
+  return out.flatMap(({ from, to }) => {
+    const legs = [from > 0 && { home: false, start: Math.max(0, from - t), end: from }, to < 1440 && { home: true, start: to, end: Math.min(1440, to + t) }].filter(Boolean);
+    const bad = week.profile.cycleIn && legs.map(l => skyAt(week, i, l.start, l.end)).find(Boolean) || ''; // bad weather one way rules out the bike both ways
+    return legs.map(l => ({ ...l, ride: !!week.profile.cycleIn && !bad, bad }));
+  });
 }
 // A recorded ride that looks like the way there or back, so it doesn't stand in for the day's session.
 const isCommute = (week, i, r) => { const { travel: t, cycleIn } = week.profile; return !!(cycleIn && t && r.bike && !r.hard && r.min >= t * .5 && r.min <= t * 1.6 + 5 && trips(week, i).length); };
@@ -125,7 +128,7 @@ export function place(week, i, kind, min, wanted) {
       if (t < 450) q -= 5;
       if (t + min > 1230) q -= 5;
       if (always) q -= kind === 'long' ? 4 : 0;
-      else if (!out) q -= !trainer && bad && bad !== 'rain' ? 60 : kind === 'long' ? 20 : KINDS[kind].hard && (trainer || !bad) ? 1 : 5; // nobody without a trainer is sent out on ice
+      else if (!out) q -= !trainer && bad && bad !== 'rain' ? 200 : kind === 'long' ? 20 : KINDS[kind].hard && (trainer || !bad) ? 1 : 5; // nobody without a trainer is sent out on ice
       if (!best || q > best.q) best = { start: t, q, light, bad, inside: always || !out && trainer };
     }
   }
@@ -384,7 +387,7 @@ export function reasons(week, P, i) {
   if (day.events.some(e => e.draining)) out.push(['Commitments', 'Marked as a draining day' + (K.hard || x.kind === 'long' ? '.' : ', so nothing hard is planned.'), 'draining']);
   if (x.trips) {
     const legs = x.trips, away = legs.find(l => !l.home), home = legs.findLast(l => l.home), bad = legs.find(l => l.bad);
-    out.push(['Travel', [away && `you leave at ${hm(away.start)}`, home && `you’re home at ${hm(home.end)}`].filter(Boolean).join(' and ').replace(/^y/, 'Y') + '.' + (x.commute ? ` Riding there and back adds ${dur(x.commute)} of easy riding to your week.` : '') + (bad ? ` ${skyLine(skyOver(week, i, bad.bad) ?? { kind: bad.bad, when: '' })}, so ${legs.every(l => l.bad) ? 'don’t count on cycling there' : `don’t count on cycling ${bad.home ? 'home' : 'there'}`}.` : ''), ...(x.commute ? ['commute'] : [])]);
+    out.push(['Travel', [away && `you leave at ${hm(away.start)}`, home && `you’re home at ${hm(home.end)}`].filter(Boolean).join(' and ').replace(/^y/, 'Y') + '.' + (x.commute ? ` The ride there and back adds ${dur(x.commute)} of easy riding to your week.` : '') + (bad ? ` ${skyLine(skyOver(week, i, bad.bad) ?? { kind: bad.bad, when: '' })}, so the plan doesn’t count on you cycling${legs.every(l => l.bad) ? '' : ' every time'}.` : ''), ...(x.commute ? ['commute'] : [])]);
   }
   const always = x.inside && week.profile.indoors, over = skyOver(week, i);
   if (x.start != null) {
@@ -435,12 +438,12 @@ export function around(week, P) {
   const D = P.days.filter(d => d.i >= P.brief.from), p = week.profile, open = D.filter(d => !d.past && d.min && d.kind !== 'event'), inside = open.filter(d => d.inside).length;
   const known = D.filter(d => week.days[d.i].forecast), bad = {};
   for (const d of known) { const o = skyOver(week, d.i); if (o) (bad[o.kind] ??= []).push(DAYS[d.i]); }
-  const legs = D.flatMap(d => d.trips ?? []), cycled = D.reduce((a, d) => a + (d.commute ?? 0), 0), kept = legs.filter(l => l.bad).length;
+  const legs = D.flatMap(d => d.trips ?? []), cycled = D.reduce((a, d) => a + (d.commute ?? 0), 0), left = D.filter(d => d.trips?.some(l => l.bad)).length;
   return {
     town: p.lat == null ? 'Adds the weather and your own daylight hours' : !known.length ? 'There is no forecast for these days' : Object.entries(bad).map(([k, d]) => `${SKY[k]} on ${list(d)}`).join('. ') || 'Nothing in the forecast gets in the way',
     outside: `${count(open.length - inside, 'session')} outdoors`,
     indoors: p.trainer ? `${count(inside, 'session')} indoors` : 'Bad weather can move or drop a session',
-    travel: !p.travel ? 'Keeps your travel time free' : !legs.length ? 'Nothing here is marked as away from home yet. Pick a day in your week to mark it' : p.cycleIn ? `${dur(cycled)} of riding there and back${kept ? `, leaving out ${count(kept, 'trip')} in bad weather` : ''}` : `Travel is kept free on ${count(D.filter(d => d.trips).length, 'day')}`,
+    travel: !p.travel ? 'Keeps your travel time free' : !legs.length ? 'Nothing here is marked as away from home yet. Pick a day in your week to mark it' : p.cycleIn ? `${dur(cycled)} of riding there and back${left ? `, leaving out ${count(left, 'day')} with bad weather` : ''}` : `Travel is kept free on ${count(D.filter(d => d.trips).length, 'day')}`,
   };
 }
 

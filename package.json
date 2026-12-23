@@ -1,6 +1,6 @@
 {
   "name": "ride-planner",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Plans a cyclist's week around recovery, calendar, weather and goals, with an AI planning partner.",
   "type": "module",

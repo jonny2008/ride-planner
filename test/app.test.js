@@ -169,6 +169,24 @@ test('keys are never sent to the page or put in an export', async () => {
   for (const k of ['garmin', 'groq', 'polar']) store.setSecret(k, '');
 });
 test('forecast', () => assert.deepEqual(readForecast({ daily: { time: ['2027-01-20'], precipitation_sum: [7], precipitation_hours: [3], temperature_2m_max: [1] } }), { '2027-01-20': { rain: true, ice: true } }));
+test('the simple settings: town, travel, indoors, and what the AI gets of them', async () => {
+  const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n' + [['a', 'Seminar', 'Secret Street 1'], ['b', 'Online class', 'https://teams.example/x']].map(([u, t, l]) => `BEGIN:VEVENT\r\nUID:${u}\r\nSUMMARY:${t}\r\nLOCATION:${l}\r\nDTSTART:20270127T${u === 'a' ? '10' : '15'}0000Z\r\nDTEND:20270127T${u === 'a' ? '11' : '16'}0000Z\r\nEND:VEVENT\r\n`).join('') + 'END:VCALENDAR';
+  const s = await call('feeds', { name: 'Places', ics }), week = '2027-01-25', set = (...changes) => call('change', { week, changes });
+  let v = await set({ op: 'profile', lat: 53.8, lon: -1.55, place: 'Leeds', travel: 20, cycleIn: true, trainer: true, indoorMax: 90, wet: 'any', dark: true });
+  const day = v.days[2], ev = n => day.events.find(e => e.title === n);
+  assert.deepEqual([ev('Seminar').away, ev('Online class').away], [true, false]); assert.equal(day.trips.length, 2); assert.equal(day.commute, 40); assert.ok(v.around.travel);
+  assert.ok(!JSON.stringify(v).includes('Secret Street'), 'the place itself is never kept');
+  v = await set({ op: 'mark_away', id: ev('Seminar').id, away: false }); assert.equal(v.days[2].trips, undefined);
+  aiAnswer = { reply: 'Noted.', changes: [{ op: 'profile', travel: 35 }] }; await call('chat', { text: 'My commute is 35 minutes' });
+  const sent = JSON.stringify(aiSaw.messages); assert.ok(sent.includes('travel_minutes_each_way') && !sent.includes('Leeds') && !sent.includes('Secret Street') && !/"away"/.test(sent));
+  v = await set({ op: 'profile', lat: null, travel: null, indoorMax: 9999, wet: 'soup' }); assert.deepEqual([v.profile.lat, v.profile.place, v.profile.travel, v.profile.indoorMax, v.profile.wet], [null, '', null, 300, 'any']);
+  await call('feeds/' + s.feeds.at(-1).id, undefined, 'DELETE'); await call('chat', undefined, 'DELETE');
+});
+test('the forecast by the hour covers the hour that follows, for the first days only', () => {
+  const time = Array.from({ length: 24 * 8 }, (_, i) => new Date(Date.UTC(2027, 0, 20, i)).toISOString().slice(0, 16)), days = [...new Set(time.map(t => t.slice(0, 10)))];
+  const f = readForecast({ daily: { time: days, precipitation_sum: days.map(() => 0) }, hourly: { time, precipitation: time.map((_, i) => i === 15 ? 2 : 0), temperature_2m: time.map((_, i) => i), wind_gusts_10m: time.map(() => 10), weather_code: time.map(() => 3) } });
+  assert.equal(f['2027-01-20'].hours[14].mm, 2); assert.equal(f['2027-01-20'].hours[14].temp, 14); assert.ok(f['2027-01-25'].hours); assert.equal(f['2027-01-26'].hours, undefined);
+});
 
 test('Garmin data reaches the AI only while sharing is on', async () => {
   await call('wipe', { sure: true });

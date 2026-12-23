@@ -65,7 +65,7 @@ details{margin:14px 0}summary{cursor:pointer;font-weight:600;min-height:44px;dis
 .dn{font:500 21px/1.2 var(--serif)}.dn span{font:400 14px var(--sans);color:var(--mute);margin-left:5px}.head>.dn{display:inline-block;justify-self:start;border-bottom:2px solid transparent}.now .head>.dn{border-color:var(--ink)}
 .pick strong{display:block;font-weight:600;line-height:1.25}.what .small{display:block;text-wrap:balance;line-height:1.35}.small .clash{white-space:nowrap}
 .track{position:relative;display:block}.track i{position:absolute;border-radius:4px;font-style:normal;font-size:13px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;background:var(--busy);color:var(--mute)}
-.track i.s{background:var(--easy);color:var(--ink)}.track i.h{background:var(--hard);color:var(--on-hard)}.track i.w{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.track i:is(.s,.h,.w){font-weight:600;z-index:1}
+.track i.s{background:var(--easy);color:var(--ink)}.track i.h{background:var(--hard);color:var(--on-hard)}.track i.go-by{background:none;box-shadow:inset 0 0 0 1.5px var(--busy)}.track i.w{background:var(--bg);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}.track i:is(.s,.h,.w){font-weight:600;z-index:1}
 .day.sel .track{background:var(--pale)}.day.over .track{background:var(--pale);box-shadow:inset 0 0 0 2px var(--ink)}.sel .track i:not([class]),.over .track i:not([class]){background:light-dark(#e1e8e4,#26342f)}
 .axis{font-size:13px;color:var(--mute);display:flex;justify-content:space-between}
 @container(min-width:640px){
@@ -92,8 +92,8 @@ details{margin:14px 0}summary{cursor:pointer;font-weight:600;min-height:44px;dis
 .offer{background:var(--pale);border-radius:8px;padding:14px 16px;display:grid;gap:8px}.offer li{list-style:disc;margin-left:18px}#ask{display:grid;gap:8px}#ask .lab{margin:0}#say{width:100%;resize:vertical;min-height:72px}#chips{display:flex;flex-wrap:wrap;gap:8px}#chips button{font-weight:400;text-align:left}
 #toai{display:none}.under{margin-bottom:12px}
 
-/* Goals and season */
-#goalband,#seasonband{border-top:1px solid var(--line)}#goals{margin:16px 0}#goals li{display:grid;grid-template-columns:44px minmax(0,1.5fr) minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}#goals li:last-child{border-bottom:1px solid var(--line)}#goals input[type=number]{width:84px}#goals .f{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#goals .f input[type=text]{flex:1 1 200px}#goals .p{color:var(--mute)}
+/* Settings that shape the week, goals and season */
+#aroundband,#goalband,#seasonband{border-top:1px solid var(--line)}#goals,#around{margin:16px 0}#around li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:8px 32px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}#around li:last-child{border-bottom:1px solid var(--line)}#a-town{flex:0 1 220px}.lines select{max-width:100%}#moved{margin:12px 0;padding:12px 16px;background:var(--pale);border-radius:8px}#moved:empty{display:none}#goals li{display:grid;grid-template-columns:44px minmax(0,1.5fr) minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}#goals li:last-child{border-bottom:1px solid var(--line)}.lines input[type=number]{width:84px}.lines .f{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#goals .f input[type=text]{flex:1 1 200px}.lines .p{color:var(--mute)}
 #season{margin:28px 0 0;display:flex;gap:clamp(2px,.5vw,6px);align-items:flex-end;height:158px}#season li{flex:1;display:grid;align-content:end;gap:6px;height:100%;font-size:14px;font-weight:600;position:relative}#season i{display:block;background:var(--easy);border-radius:4px 4px 0 0}#season li.easy i{background:none;box-shadow:inset 0 0 0 1.5px var(--easy)}#season li.on i{background:var(--hard)}#season span{white-space:nowrap;height:21px}
 
 /* Rides, trends, science and settings */
@@ -128,6 +128,6 @@ body:not([data-view=setup]) #tabs{display:grid;gap:4px}body:not([data-view=setup
 @media(max-width:800px){#sci article,.two{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){
 #tabs{gap:0}#tabs a{padding-inline:8px}h1{font-size:34px}#v-plan #title{font-size:30px}.on #title{font-size:26px}#links.on{grid-template-columns:minmax(0,1fr) minmax(32px,.5fr) minmax(0,1.3fr)}.on .end{padding-left:18px}#sub{font-size:16px}#prof{height:72px}
-.edit form{grid-template-columns:1fr 1fr}.edit form label:first-child,.edit form button{grid-column:1/-1}#goals li{grid-template-columns:44px minmax(0,1fr) auto}#goals .p{grid-column:2/-1;grid-row:2}
+.edit form{grid-template-columns:1fr 1fr}.edit form label:first-child,.edit form button{grid-column:1/-1}#goals li{grid-template-columns:44px minmax(0,1fr) auto}#goals .p{grid-column:2/-1;grid-row:2}#around li{grid-template-columns:minmax(0,1fr)}
 .ride{grid-template-columns:minmax(0,1fr) auto}.ride span:nth-child(3){grid-row:2;grid-column:1/-1}.ride span:first-child{grid-column:1/-1;grid-row:1}.ride b{grid-row:3}.ride button{grid-row:3}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

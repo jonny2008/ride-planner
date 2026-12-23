@@ -171,3 +171,47 @@ test('the connection lines name the input that really changed today', () => {
 test('there are no connection lines when the day is not the plan’s to choose', () => {
   for (const over of [{ today: -1 }, { today: 7 }, { locks: { '2027-01-19': { kind: 'endurance', min: 60 } } }]) { const w = week(over); assert.equal(E.links(w, E.plan(w)), null); }
 });
+
+// ---- Weather by the hour, riding indoors and getting to work
+const hours = f => Array.from({ length: 24 }, (_, h) => ({ mm: 0, temp: 8, gust: 20, code: 3, ...f(h) }));
+const sky = (w, i, f) => { w.days[i].sky = E.skyOf(hours(f), w.profile); w.days[i].forecast = true; return w; };
+test('a ride goes in the dry part of the day', () => {
+  const w = sky(week(), 6, h => h < 11 ? { mm: 2 } : {}); w.days[6].events = [];
+  const p = E.place(w, 6, 'endurance', 90); assert.ok(p.start >= 660); assert.equal(p.inside, false);
+  w.locks = { [w.dates[6]]: { kind: 'endurance', min: 90 } };
+  assert.match(E.reasons(w, E.plan(w), 6).find(r => r[0] === 'Weather')[1], /Rain is forecast from 06:00 to 11:00. This fits around it/);
+});
+test('how much rain is too much is up to the rider', () => {
+  const at = wet => E.skyOf(hours(() => ({ mm: .3 })), { wet })[9];
+  assert.deepEqual([at('none'), at('light'), at('any'), at(undefined)], ['rain', '', '', '']);
+  assert.equal(E.skyOf(hours(() => ({ temp: 0, mm: 5 })), { wet: 'any' })[9], 'ice'); assert.equal(E.skyOf(null, {}), null);
+});
+test('nobody without a trainer is planned onto ice', () => {
+  const w = week({ profile: { ...week().profile, trainer: false } }); for (const i of [1, 2, 3, 4, 5, 6]) sky(w, i, () => ({ temp: -3 }));
+  const P = E.plan(w); assert.ok(P.days.slice(1).every(d => d.kind === 'rest'), kinds(P).join());
+  assert.match(E.reasons(w, P, 5).find(r => r[0] === 'Weather')[1], /haven’t said you can ride indoors/);
+});
+test('indoor rides stop at the longest the rider wants', () => {
+  const w = week(); for (const i of [1, 2, 3, 4, 5, 6]) sky(w, i, () => ({ mm: 3 }));
+  const long = p => E.plan({ ...w, profile: { ...w.profile, ...p } }).days.find(d => d.kind === 'long');
+  assert.equal(long({}).min, 120); assert.ok(long({}).cut > 120); assert.ok(long({ indoorMax: 300 }).min > 120); assert.equal(long({ indoorMax: 60 }), undefined);
+  const always = E.plan({ ...week(), profile: { ...week().profile, indoors: true } }); assert.ok(always.days.filter(d => d.start != null).every(d => d.inside));
+});
+const commuter = (more = {}, over = {}) => { const w = week({ profile: { ...week().profile, travel: 30, ...more }, ...over }); w.days.forEach(d => d.events.forEach(e => { e.away = true; })); return w; };
+test('travel time is kept free around anything away from home', () => {
+  const w = commuter(), P = E.plan(w); assert.deepEqual(E.trips(w, 1).map(l => [l.home, l.start, l.end]), [[false, 510, 540], [true, 900, 930]]);
+  for (const d of P.days) if (d.start != null) for (const l of E.trips(w, d.i)) assert.ok(d.start + d.min <= l.start - 30 || d.start >= l.end + 30, d.date);
+  assert.equal(E.trips(w, 4).length, 4, 'a long gap means going home in between'); assert.equal(P.days.some(d => d.commute), false);
+  assert.ok(E.links(w, P) === null || E.links(w, P).some(l => l.id === 'travel' && l.text === 'Home at 15:30'));
+});
+test('cycling there counts towards the week, and not in bad weather', () => {
+  const all = P => P.days.reduce((a, d) => a + (d.past ? 0 : d.min), 0);
+  const a = commuter(), b = commuter({ cycleIn: true }), A = E.plan(a), B = E.plan(b);
+  assert.equal(B.days[2].commute, 120, 'home for three hours in between'); assert.ok(all(B) < all(A)); assert.equal(B.days[3].commute, undefined, 'it rains that day');
+  assert.ok(E.around(b, B).travel.includes('leaving out 1 day'));
+});
+test('a recorded ride to work doesn’t replace the day’s session', () => {
+  const w = commuter({ cycleIn: true }, { now: 600 }); w.days[1].done = [{ min: 31, bike: true, hard: false }];
+  const d = E.plan(w).days[1]; assert.ok(!d.past); assert.equal(d.commute, 61, 'the ride there as recorded, and the ride home still to come');
+  w.days[1].done = [{ min: 90, bike: true, hard: false }]; assert.ok(E.plan(w).days[1].past);
+});
