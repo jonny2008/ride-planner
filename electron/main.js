@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, session, shell, utilityProcess } from 'electron';
 import { PORT } from '../server/start.js';
+import { NAME } from '../server/name.js';
 import { dataDir } from '../server/store.js';
 import { createUpdates } from './updates.js';
 
@@ -13,14 +14,14 @@ app.commandLine.appendSwitch('disable-component-update'); // nothing in the app 
 app.setAppUserModelId('app.rideplanner.desktop');
 
 let win, child, origin, updates, quitting = false;
-const colours = () => nativeTheme.shouldUseDarkColors ? { bar: '#2a1a25', ink: '#fbeaf2', page: '#180f16' } : { bar: '#fdeaf2', ink: '#22101c', page: '#ffffff' };
+const colours = () => nativeTheme.shouldUseDarkColors ? { bar: '#131e1b', ink: '#e3eee9', page: '#0e1614' } : { bar: '#f0f5f2', ink: '#17453b', page: '#fbfcfb' };
 const overlay = () => ({ color: colours().bar, symbolColor: colours().ink, height: BAR });
 
 function launch(port) {
   return new Promise((ok, no) => {
-    const p = utilityProcess.fork(path.join(here, 'server.js'), [], { serviceName: 'Ride Planner data' });
+    const p = utilityProcess.fork(path.join(here, 'server.js'), [], { serviceName: `${NAME} data` });
     p.once('message', m => { if (m.port) { child = p; ok(m.port); } else { p.kill(); no(Object.assign(new Error(String(m.error)), { code: m.error })); } });
-    p.on('exit', code => { if (p !== child || quitting) return; dialog.showErrorBox('Ride Planner stopped', `Something went wrong (${code}). Your data is safe. Open the app again.`); quitting = true; app.exit(1); });
+    p.on('exit', code => { if (p !== child || quitting) return; dialog.showErrorBox(`${NAME} stopped`, `Something went wrong (${code}). Your data is safe. Open the app again.`); quitting = true; app.exit(1); });
     p.postMessage({ port });
   });
 }
@@ -29,8 +30,8 @@ async function startServer() {
   for (;;) {
     try { return await launch(PORT); } catch (e) { if (e.code !== 'EADDRINUSE') throw e; }
     const page = await fetch(`http://127.0.0.1:${PORT}/`, { signal: AbortSignal.timeout(3000) }).then(r => r.text(), () => '');
-    if (!page.includes('<title>Ride Planner</title>')) return launch(0); // another program has that port
-    const { response } = await dialog.showMessageBox({ type: 'info', title: 'Ride Planner', message: 'The older Ride Planner is still running', detail: 'Close its black window, then choose Try again. Your plan and settings carry over.', buttons: ['Try again', 'Quit'], cancelId: 1 });
+    if (!page.includes('<title>Ride Planner</title>') && !page.includes(`<title>${NAME}</title>`)) return launch(0); // another program has that port
+    const { response } = await dialog.showMessageBox({ type: 'info', title: NAME, message: `The older ${NAME} is still running`, detail: 'Close its black window, then choose Try again. Your plan and settings carry over.', buttons: ['Try again', 'Quit'], cancelId: 1 });
     if (response === 1) return null;
   }
 }
@@ -47,7 +48,7 @@ function savedBounds() {
 function openWindow() {
   const { max, ...bounds } = savedBounds();
   win = new BrowserWindow({
-    ...bounds, minWidth: 480, minHeight: 400, show: false, title: 'Ride Planner', backgroundColor: colours().page, titleBarStyle: 'hidden', titleBarOverlay: overlay(),
+    ...bounds, minWidth: 480, minHeight: 400, show: false, title: NAME, backgroundColor: colours().page, titleBarStyle: 'hidden', titleBarOverlay: overlay(),
     webPreferences: { preload: path.join(here, 'preload.cjs'), sandbox: true, contextIsolation: true, spellcheck: false },
   });
   win.once('ready-to-show', () => { if (max) win.maximize(); win.show(); });
@@ -91,5 +92,5 @@ async function ready() {
       openWindow();
       updates.start();
     } else app.quit();
-  } catch (e) { dialog.showErrorBox('Ride Planner couldn’t start', `${e.message}\n\nYour data is in ${dataDir()}`); app.quit(); }
+  } catch (e) { dialog.showErrorBox(`${NAME} couldn’t start`, `${e.message}\n\nYour data is in ${dataDir()}`); app.quit(); }
 }

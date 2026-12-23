@@ -1,4 +1,5 @@
 // The web server. It listens only on this computer.
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -14,6 +15,7 @@ import * as oauth from './oauth.js';
 import { estimateFtp, fitness, loadSummary, readRideFile, review, withLoad } from './rides.js';
 import * as device from './device.js';
 import { icsFor, zwoFor } from './files.js';
+import { NAME } from './name.js';
 import { fileName, fitFor } from './fit.js';
 import { PROVIDERS, provider } from './providers.js';
 import { SOURCES, allowed, markOrigins, mergeOrigins, source, stateFor } from './sources.js';
@@ -34,8 +36,9 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use('/fonts/sans', express.static(path.join(root, 'node_modules/@fontsource-variable/sofia-sans')));
-  app.use('/fonts/condensed', express.static(path.join(root, 'node_modules/@fontsource/sofia-sans-condensed')));
+  for (const f of ['newsreader', 'figtree']) app.use('/fonts/' + f, express.static(path.join(root, 'node_modules/@fontsource-variable', f)));
+  for (const [url, file] of [['/', 'index.html'], ['/index.html', 'index.html'], ['/signed-in.html', 'signed-in.html'], ['/manifest.webmanifest', 'manifest.webmanifest']])
+    app.get(url, (req, res) => { res.set('Content-Type', file.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/manifest+json').send(readFileSync(path.join(root, 'public', file), 'utf8').replaceAll('%NAME%', NAME)); });
   app.use(express.static(path.join(root, 'public')));
   app.use(express.json({ limit: '16mb' }));
 
@@ -195,7 +198,8 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p));
     const { days: nights, hrvFrom } = store.nightsSince(E.addDays(today(), -59)), checks = store.state().checks;
     const days = Array.from({ length: 60 }, (_, i) => E.addDays(today(), i - 59)).map(date => ({ date, sleep: checks[date]?.sleep ?? nights[date]?.sleep ?? null, hrv: nights[date]?.ms ?? null }));
-    res.json({ ...fitness(list, today()), days, hrvFrom: source(hrvFrom)?.name ?? null, ftp: { now: p.ftp, estimate: estimateFtp(list, today()) } });
+    const named = e => e && { ...e, by: source(e.from.source)?.name ?? null };
+    res.json({ ...fitness(list, today()), days, hrvFrom: source(hrvFrom)?.name ?? null, sleepFrom: [...new Set(days.filter(d => d.sleep != null && checks[d.date]?.sleep == null).map(d => source(nights[d.date].sleepFrom)?.name))].filter(Boolean), ftp: { now: p.ftp, estimate: named(estimateFtp(list, today())) } });
   });
   app.get('/api/workout/:date', async (req, res) => {
     const d = E.parseDate(req.params.date) && (await see(store.state(), monday(req.params.date))).json.days.find(d => d.date === req.params.date);

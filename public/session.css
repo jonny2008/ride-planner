@@ -1,5 +1,4 @@
 /* The "take it with you" panel and the guided session. Colours, fonts and heading weights come from style.css. */
-:root{--on-hard:light-dark(#fff,#180f16)}
 dialog{color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:24px}
 dialog::backdrop{background:rgb(0 0 0/.45)}
 #take{width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 64px);overflow-y:auto;overscroll-behavior:contain}

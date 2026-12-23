@@ -18,6 +18,7 @@ import { icsFor, zwoFor } from '../server/files.js';
 import { fitFor } from '../server/fit.js';
 import FitModule from 'fit-file-parser';
 import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit, readFit, readRideFile, withLoad } from '../server/rides.js';
+import { NAME } from '../server/name.js';
 import { start } from '../server/start.js';
 import { guidedRide } from '../public/session.js';
 import { at, clock, startOf, total } from '../public/session-clock.js';
@@ -385,7 +386,7 @@ test('WHOOP shapes the plan and never reaches an AI', async () => {
   const s = await settled('whoop'); assert.deepEqual([s.nights, s.error], [30, undefined]);
   assert.match(stub.seen.filter(x => x.path.endsWith('/token'))[1].body, /grant_type=refresh_token.*refresh_token=r1/); assert.equal(store.secrets().whoop.refresh, 'r2'); assert.equal(stub.seen.at(-1).headers.authorization, 'Bearer a2');
   let v = await call('view'); assert.deepEqual([v.check.sleep, v.check.hrv, v.check.from.hrv], [3.3, 'low', 'WHOOP']); assert.ok(v.check.score < 45); assert.deepEqual(v.withheld, ['WHOOP']);
-  assert.equal((await call('trends')).hrvFrom, 'WHOOP');
+  const t = await call('trends'); assert.equal(t.hrvFrom, 'WHOOP'); assert.ok(t.sleepFrom.includes('WHOOP'));
   await call('ai', { provider: 'groq' }); assert.equal((await call('sources/whoop/ai', { on: true })).status, 400);
   store.setDoc('sharing', { who: 'Groq', on: ['whoop'], ever: [], from: 0 }); // even if the setting were forced on
   aiAnswer = { reply: 'ok', changes: [] }; await call('chat', { text: 'how am I' });
@@ -439,6 +440,8 @@ test('the desktop app keeps what earlier versions saved, won’t share its port 
     assert.equal((await (await fetch(at + '/api/view')).json()).profile.ftp, 243);
     assert.equal((await fetch(at + '/connect/polar?error=access_denied', { redirect: 'manual' })).headers.get('location'), '/signed-in.html');
     assert.equal((await fetch(at + '/signed-in.html')).status, 200);
+    for (const page of ['/', '/signed-in.html', '/manifest.webmanifest']) { const text = await (await fetch(at + page)).text(); assert.ok(text.includes(NAME), page); assert.ok(!text.includes('%NAME%'), page); }
+    for (const font of ['newsreader/opsz.css', 'figtree/index.css', 'newsreader/LICENSE', 'figtree/LICENSE']) assert.equal((await fetch(`${at}/fonts/${font}`)).status, 200, font);
     await assert.rejects(start({ port: run.port, background: false }), { code: 'EADDRINUSE' });
     run.stop();
     const again = await start({ port: run.port, background: false }); again.stop(); // the data and the port are free straight away

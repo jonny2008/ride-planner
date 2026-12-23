@@ -1,5 +1,5 @@
 // The few Node functions server/ imports. There are no folders or sign-in files to look at on a phone.
-export const mkdirSync = () => {}, chmodSync = () => {}, existsSync = () => false;
+export const mkdirSync = () => {}, chmodSync = () => {}, existsSync = () => false, readFileSync = () => ''; // the app has its own screens, so the web page is never read
 export const homedir = () => '/';
 export const fileURLToPath = u => String(u).replace(/^file:\/\//, '');
 export const randomUUID = () => host.uuid().toLowerCase();
