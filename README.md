@@ -67,13 +67,14 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 - If you set a town, its coordinates go to Open-Meteo for the forecast. That service is free for non-commercial use.
 - **Do not host this for other people as it is.** It has no accounts, and Garmin personal keys are for their owner only. Other riders need Garmin's official developer access. Google also says its free Gemini plan can't be used in an app offered to people in the UK, EEA or Switzerland.
 - When Garmin and another service have the same night or ride, Garmin's is used. For Polar and WHOOP, HRV counts as unbalanced or low when last night is well below your own last two months, after 14 nights.
-- The recovery score, training load, season plan and FTP estimate are simple rules, not medical advice.
+- The recovery score, training load, season plan and FTP estimate are simple rules, not medical advice. The **Science** page says what each rule rests on, how strong the evidence is and which parts are our own judgement.
 
 ## For developers
 
 | Folder | What is in it |
 |---|---|
 | `shared/engine.js` | Planning rules, with no page or network code |
+| `shared/science.js` | What the Science page says about each rule, with its sources. Change it together with the rule |
 | `server/` | Local server and storage. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
 | `public/` | The page |
 | `electron/` | The Windows app: its window, the process the server runs in, and updates |

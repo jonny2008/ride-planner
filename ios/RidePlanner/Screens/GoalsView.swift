@@ -69,7 +69,7 @@ struct GoalsView: View {
             .chartYAxisLabel("Hours")
             .frame(height: 160)
             .accessibilityLabel("Planned hours for each week until \(season.name)")
-        } header: { Text("The way to \(season.name)") } footer: { Text("Every fourth week is easier, so the work can sink in.") }
+        } header: { Text("The way to \(season.name)") } footer: { Text("Every fourth week is easier, so tiredness can clear.") }
     }
 }
 

@@ -17,6 +17,7 @@ import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit
 import { start } from '../server/start.js';
 import { freshState, openStore } from '../server/store.js';
 import { readForecast } from '../server/weather.js';
+import { buildWeek } from '../server/week.js';
 
 process.env.TZ = 'Europe/London'; // the made-up days are in British time
 
@@ -446,4 +447,17 @@ test('deleting everything leaves nothing readable, and the export has the nights
   s.wipe();
   for (const f of [file, file + '-wal']) assert.ok(!existsSync(f) || !/Findable|secret-link/.test(readFileSync(f, 'latin1')), f);
   run.close(); run.closeAllConnections(); s.close(); rmSync(dir, { recursive: true, force: true });
+});
+
+test('the longest recent ride counts bike rides from the last 30 days, and only those it may use', () => {
+  const s = openStore(':memory:'), add = (date, min, more) => s.addRide({ source: 'file', ext: date + min, start: `${date}T09:00`, name: 'Ride', sport: 'cycling', bike: true, min, ...more });
+  const longest = opts => buildWeek(s, s.state(), '2027-01-18', { now, ...opts }).week.longest;
+  assert.equal(longest(), null);
+  add('2026-12-01', 300); assert.equal(longest(), null);
+  add('2027-01-10', 100); add('2027-01-12', 200, { bike: false, sport: 'running' }); assert.equal(longest(), 100);
+  add('2027-01-14', 150, { source: 'garmin' }); assert.equal(longest(), 150); assert.equal(longest({ may: source => source !== 'garmin' }), 100);
+  s.close();
+});
+test('the Science page has its entries', async () => {
+  const r = await call('science'); assert.ok(r.topics.length > 10 && r.levels.ours && r.checked);
 });
