@@ -7,8 +7,12 @@ final class ScienceTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-screen", "today"]
         app.launch()
+        let reasons = app.buttons["All the reasons"]
+        XCTAssertTrue(reasons.waitForExistence(timeout: 60))
+        for _ in 0..<5 where !reasons.isHittable { app.swipeUp() }
+        reasons.tap()
         let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "The science behind")).firstMatch
-        XCTAssertTrue(app.staticTexts["This morning"].waitForExistence(timeout: 60))
+        XCTAssertTrue(link.waitForExistence(timeout: 20))
         for _ in 0..<5 where !link.isHittable { app.swipeUp() }
         XCTAssertTrue(link.isHittable)
         link.tap()

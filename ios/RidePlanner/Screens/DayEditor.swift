@@ -8,16 +8,17 @@ struct DayEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Page {
                 if let plan = model.plan, let day = plan.days.first(where: { $0.date == date }) {
-                    if !day.segments.isEmpty {
-                        Section { EffortProfile(segments: day.segments, description: day.target).frame(height: 80).padding(.vertical, 6); Text(day.target).font(.subheadline) }.listRowBackground(Color.pale)
+                    Section {
+                        Text(day.name).font(.session).tracking(-0.6)
+                        if !day.segments.isEmpty { EffortProfile(segments: day.segments, description: day.target).frame(height: 80).padding(.vertical, 6); Text(day.target) }
                     }
                     if day.fixed { Section { Text("This comes from your event goal. Change the date there to move it.") } } else if !day.isPast { session(day, plan) }
                     commitments(day, open: day.date >= plan.today)
-                    Section("Why this") {
+                    Section(header: Heading("Why this")) {
                         ForEach(Array(day.reasons.enumerated()), id: \.offset) { _, reason in
-                            let words = VStack(alignment: .leading, spacing: 2) { Text(reason[0]).font(.subheadline.weight(.bold)).foregroundStyle(reason[0] == "Clash" ? Color.hard : .primary); Text(reason[1]).font(.subheadline).foregroundStyle(.secondary) }
+                            let words = VStack(alignment: .leading, spacing: 2) { ReasonTitle(text: reason[0]); Text(reason[1]).font(.small).foregroundStyle(Color.mute) }
                             if reason.count > 2 { NavigationLink { TopicView(id: reason[2]) } label: { words }.accessibilityHint("Shows the science behind this") } else { words }
                         }
                     }
@@ -59,23 +60,23 @@ struct DayEditor: View {
             } else if day.noStrength {
                 Button("Allow strength here") { Task { await model.change(Op("allow_strength", ["date": date])) } }
             }
-        } header: { Text("Session") } footer: { Text(day.isClash ? "There is no free time for this. Try a shorter ride or another day." : day.isLocked ? "Fixed by you. The rest of the week is planned around it." : "") }
+        } header: { Heading("Session") } footer: { Footnote(day.isClash ? "There is no free time for this. Try a shorter ride or another day." : day.isLocked ? "Fixed by you. The rest of the week is planned around it." : "") }
     }
 
     private func commitments(_ day: Day, open: Bool) -> some View {
         Section {
             ForEach(day.events) { event in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(event.title).fontWeight(.medium)
-                    Text(event.allDay == true ? "All day" : "\(Clock.time(event.start)) to \(event.end == 1440 ? "midnight" : Clock.time(event.end))").font(.subheadline).foregroundStyle(.secondary)
-                    if open { Toggle("Draining, so keep the riding easy", isOn: Binding(get: { event.draining ?? false }, set: { on in Task { await model.change(Op("mark_event", ["id": event.id, "draining": on])) } })).font(.subheadline) }
+                    Text(event.title).font(.strong)
+                    Text(event.allDay == true ? "All day" : "\(Clock.time(event.start)) to \(event.end == 1440 ? "midnight" : Clock.time(event.end))").font(.small).foregroundStyle(Color.mute)
+                    if open { Toggle("Draining, so keep the riding easy", isOn: Binding(get: { event.draining ?? false }, set: { on in Task { await model.change(Op("mark_event", ["id": event.id, "draining": on])) } })).font(.small) }
                 }
                 .swipeActions { if open { Button(event.own == true ? "Remove" : "Ignore", role: event.own == true ? .destructive : nil) { Task { await model.change(Op("remove_event", ["id": event.id])) } } } }
             }
-            if day.events.isEmpty { Text("Nothing booked").foregroundStyle(.secondary) }
+            if day.events.isEmpty { Text("Nothing booked").foregroundStyle(Color.mute) }
             if day.ignored > 0 { Button("Bring back \(many(day.ignored, "ignored event"))") { Task { await model.change(Op("restore_events", ["date": date])) } } }
             if open { Button("Add a commitment", systemImage: "plus") { adding = true } }
-        } header: { Text("Commitments") } footer: { Text(open && !day.events.isEmpty ? "Swipe a commitment to ignore it here. Your iPhone calendar is never changed." : "") }
+        } header: { Heading("Commitments") } footer: { Footnote(open && !day.events.isEmpty ? "Swipe a commitment to ignore it here. Your iPhone calendar is never changed." : "") }
     }
 }
 
@@ -90,11 +91,11 @@ private struct NewCommitment: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Page {
                 TextField("What is it?", text: $title)
                 DatePicker("From", selection: $start, displayedComponents: .hourAndMinute)
                 DatePicker("To", selection: $end, displayedComponents: .hourAndMinute)
-                Section { Toggle("It will be draining", isOn: $draining) } footer: { Text(Clock.minutes(end) <= Clock.minutes(start) ? "The end needs to be after the start." : "Kept in Ride Planner only.") }
+                Section { Toggle("It will be draining", isOn: $draining) } footer: { Footnote(Clock.minutes(end) <= Clock.minutes(start) ? "The end needs to be after the start." : "Kept in \(Product.name) only.") }
             }
             .navigationTitle("New commitment").navigationBarTitleDisplayMode(.inline)
             .toolbar {

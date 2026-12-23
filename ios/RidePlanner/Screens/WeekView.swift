@@ -6,17 +6,17 @@ struct WeekView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Page {
                 if let plan = model.plan {
-                    if let changed = plan.changed, !changed.isEmpty { changes(changed) }
+                    if let changed = plan.changed, !changed.isEmpty { Section { ChangesPanel(changes: changed) } }
                     Section {
                         ForEach(plan.days) { day in
                             Button { editing = DayID(id: day.date) } label: { DayRow(day: day) }.buttonStyle(.plain).accessibilityIdentifier("day-\(day.date)")
                                 .swipeActions(edge: .trailing) {
-                                    if !day.isPast, !day.fixed, day.min > 0 { Button("Rest", systemImage: "bed.double") { Task { await model.change(Op("set_session", ["date": day.date, "kind": "rest"])) } }.tint(.fitness) }
+                                    if !day.isPast, !day.fixed, day.min > 0 { Button("Rest", systemImage: "bed.double") { Task { await model.change(Op("set_session", ["date": day.date, "kind": "rest"])) } }.tint(.hard) }
                                 }
                         }
-                    } footer: { Text("From 06:00 to 22:00. Grey is your calendar, red is a hard session and blue is strength.") }
+                    } footer: { Footnote("From 06:00 to 22:00. Grey is your calendar, strong green is a hard session, soft green is an easier one and an outline is strength.") }
                     Section { NavigationLink { GoalsView() } label: { goalsRow(plan) } }
                 }
             }
@@ -40,7 +40,7 @@ struct WeekView: View {
             if let plan = model.plan {
                 VStack(spacing: 1) {
                     Text(Clock.length(plan.sum.min)).font(.heading)
-                    Text("\(many(plan.sum.hard, "hard session")), \(many(plan.sum.off, "day")) off").font(.footnote)
+                    Text("\(many(plan.sum.hard, "hard session")), \(many(plan.sum.off, "day")) off").font(.note)
                 }
                 .accessibilityElement(children: .combine)
                 .onTapGesture { if !plan.thisWeek { Task { await model.load() } } }
@@ -50,23 +50,14 @@ struct WeekView: View {
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(Color.band)
+        .background(Color.page).overlay(alignment: .bottom) { Rule() }
     }
     private func move(_ days: Int) { guard let monday = model.plan?.monday else { return }; Task { await model.load(Dates.add(days, to: monday)) } }
 
-    private func changes(_ list: [Change]) -> some View {
-        Section {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack { Text("The plan adjusted").fontWeight(.bold); Spacer(); Button("Dismiss", systemImage: "xmark") { model.dismissChanged() }.labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary) }
-                ForEach(Array(list.enumerated()), id: \.offset) { _, c in Text("\(c.day): \(c.from) is now \(c.to)").font(.subheadline) }
-            }
-        }
-        .listRowBackground(Color.pale)
-    }
     private func goalsRow(_ plan: PlanView) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Goals").fontWeight(.semibold)
-            Text(plan.goals.first.map { "\(GoalText.name($0)). \($0.progress)" } ?? "None yet").font(.subheadline).foregroundStyle(.secondary)
+            Text("Goals").font(.name)
+            Text(plan.goals.first.map { "\(GoalText.name($0)). \($0.progress)" } ?? "None yet").font(.small).foregroundStyle(Color.mute)
         }
     }
 }
@@ -76,21 +67,21 @@ private struct DayRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(spacing: 0) {
-                Text(day.day.prefix(3)).font(.caption.weight(.semibold))
-                Text(String(Int(day.date.suffix(2)) ?? 0)).font(.system(.title2, weight: .heavy).width(.condensed))
+                Text(day.day.prefix(3)).font(.name)
+                Text(String(Int(day.date.suffix(2)) ?? 0)).font(day.today ? .smallStrong : .small).foregroundStyle(day.today ? Color.ink : .mute)
             }
-            .foregroundStyle(day.today ? Color.hard : .primary).frame(width: 36)
-            VStack(alignment: .leading, spacing: 6) {
+            .frame(minWidth: 42)
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(day.name).fontWeight(.semibold).foregroundStyle(day.isPast ? .secondary : .primary)
+                    Text(day.name).font(.strong).foregroundStyle(day.isPast ? Color.mute : .ink)
                     Spacer(minLength: 8)
-                    if day.isLocked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Fixed by you") }
-                    Text(detail).font(.subheadline).foregroundStyle(day.isClash ? Color.hard : .secondary).monospacedDigit()
+                    if day.isLocked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(Color.mute).accessibilityLabel("Fixed by you") }
+                    Text(detail).font(.small).foregroundStyle(day.isClash ? Color.ink : .mute).monospacedDigit()
                 }
                 DayTrack(day: day)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the day")
