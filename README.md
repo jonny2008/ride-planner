@@ -30,14 +30,12 @@ All of these are in **Settings**, and all are optional.
 | Service | Reads | Sends | Can an AI use it? | How to connect |
 |---|---|---|---|---|
 | Garmin | Sleep, HRV, rides | | If you switch it on | Personal key |
-| intervals.icu | Rides, except those from Strava or Garmin | Planned sessions, which it can pass to Garmin or Wahoo | If you switch it on, except rides from Wahoo | API key |
+| intervals.icu, if you already use it | Rides, except those from Strava or Garmin | Planned sessions | If you switch it on, except rides from Wahoo | API key |
 | Polar | Sleep, HRV, rides uploaded after connecting | | If you switch it on | Your own client at https://admin.polaraccesslink.com |
 | WHOOP | Sleep, HRV | | Never | Your own app at https://developer.whoop.com |
 | Ride folders | .fit, .tcx and .gpx files from Zwift, Dropbox and so on | | Always, they are your files | Pick a folder |
 
 Terms were checked on 22 December 2026. Left out: **Strava** bans its data in AI apps, **Oura** only allows AI through its own connector, **Wahoo** doesn't let apps pass its data on, and **Withings** can't sign in to an app that runs only on your computer.
-
-To get planned sessions on a Garmin: connect intervals.icu here, connect Garmin in intervals.icu's settings and tick "Upload planned workouts" there, then press **Send my sessions to intervals.icu**. intervals.icu passes on about a week at a time.
 
 - **AI:** needed only for the chat. Pick one of these and paste its key.
 
@@ -59,6 +57,24 @@ For Claude you can also sign in from a terminal instead of pasting a key:
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
+## Take a session with you
+
+Pick a day and press **Send it to a device**. No other account is needed. Choose to follow the session by watts, heart rate or how hard it feels.
+
+| What you have | How the session gets there |
+|---|---|
+| No bike computer, or a gym bike | **Start this session** counts down each part on the computer's screen, with beeps and a voice if you want them. Save the ride at the end |
+| A phone | Copy the steps into a message or note, or download the week for your calendar. Each ride holds its steps |
+| Garmin that shows up as a drive over USB | One press puts this week's and next week's sessions on it, and replaces the ones put there before |
+| Other Garmins, including newer watches | Download the .fit file and copy it into `GARMIN/NewFiles` on the device |
+| Hammerhead Karoo | Upload the .fit file under Workouts at dashboard.hammerhead.io |
+| Zwift, MyWhoosh, ROUVY and other indoor apps | Download the .zwo file |
+| Wahoo, COROS, Suunto, Polar | We found no dependable way to load a file from a computer. Use the screen or a phone for the steps |
+
+These routes were checked in December 2026 from the makers' and other apps' help pages, not on the devices. The .fit files read correctly in Garmin's own software kit. Sending sessions straight to a Garmin account needs Garmin's approval as a business, because personal keys only read.
+
+If you already use intervals.icu, connect it in Settings and it can take your sessions and pass them to a Garmin or Wahoo.
+
 ## What goes where
 
 - The week is built on your computer by fixed rules in `shared/engine.js`. The AI only suggests changes, and nothing changes until you press Apply.
@@ -75,7 +91,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 |---|---|
 | `shared/engine.js` | Planning rules, with no page or network code |
 | `shared/science.js` | What the Science page says about each rule, with its sources. Change it together with the rule |
-| `server/` | Local server and storage. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
+| `server/` | Local server and storage. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `files.js` and `fit.js` make the downloads, `device.js` writes to a plugged-in Garmin, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
 | `public/` | The page |
 | `electron/` | The Windows app: its window, the process the server runs in, and updates |
 | `scripts/windows-check.mjs` | Installs, opens, updates and removes the app on a GitHub Windows machine |
