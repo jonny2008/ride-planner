@@ -8,3 +8,4 @@ dist/
 dist-next/
 check/
 dist-prev/
+.wrangler/

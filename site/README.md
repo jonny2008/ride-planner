@@ -7,11 +7,10 @@ npm install
 node site/build.mjs
 ```
 
-That fills `site/dist`. On 23 December 2026 the owner asked for it to go onto legroom.me, on Cloudflare Pages, uploaded by hand so it uses no GitHub build minutes. A new version goes live only when the owner uploads it: zip what is inside `site/dist`, then choose Create a new deployment in the project.
+That fills `site/dist`. On 23 December 2026 the owner asked for it to go onto legroom.me, on Cloudflare, which the owner connected to this repository. Cloudflare builds it on its own machines, so it uses no GitHub build minutes. **Everything merged into `main` goes live**, so treat a change here as public. Its build command is `npm run website`, which tests the site first, its deploy command `npx wrangler deploy`, and `wrangler.jsonc` in the main folder says which files to serve. Keep builds of other branches off.
 
 - `_headers` stops outside scripts and Cloudflare's own analytics. It can't stop cookies: keep Bot Fight Mode, Under Attack mode, challenge rules, Web Analytics and Network Error Logging off in Cloudflare, or the "no cookies" words stop being true. Change `privacy.html` if the host, the contact address or the analytics change.
 - The web address, contact address and owner's name are at the top of `build.mjs`. Never put a personal email address there.
-
 - `sample.js` is a made-up rider's week. The build adds the app's own `shared/engine.js`, so the page always shows what the app would really plan.
 - The working name for the alpha is Legroom. Keep "training planner" beside it, because an app with a similar name exists. The name is `NAME` in `build.mjs`, and `%NAME%` in `index.html`.
 - `img/` holds real screens of both apps with made-up data, in light and dark. Replace them when the apps' look changes. Never use a real rider's data.
