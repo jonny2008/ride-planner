@@ -142,7 +142,7 @@ legend{padding:0 0 8px}
 .ask{align-items:start}
 details{border-top:1px solid var(--line)}
 details:last-child{border-bottom:1px solid var(--line)}
-summary{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;font-size:20px;font-weight:600;cursor:pointer;list-style:none}
+summary{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:60px;padding:14px 0;font-size:20px;font-weight:600;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"+";font:400 30px/1 var(--serif)}
 [open]>summary::after{content:"–"}
