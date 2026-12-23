@@ -35,11 +35,11 @@ final class AppModel {
         do {
             engine = try await Task.detached(priority: .userInitiated) { try Engine(database: Self.file(), calendar: calendar) }.value
         } catch { startProblem = error.localizedDescription; return }
+        refreshCalendars()
+        await load()
         #if DEBUG
         if Demo.on { await Demo.fill(self) }
         #endif
-        refreshCalendars()
-        await load()
         if !watching {
             watching = true
             Task { [weak self] in

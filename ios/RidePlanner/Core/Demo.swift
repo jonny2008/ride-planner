@@ -42,13 +42,12 @@ enum Demo {
         print("DEMO one change took", time, model.plan?.check.sleep == 6.5 ? "ok" : "FAIL")
         await model.change(Op("checkin", ["sleep": 7.5]))
         model.dismissChanged()
-        if model.calendarAllowed, screen == "today" {
+        if model.calendarAllowed {
             do {
                 let start = Calendar.current.startOfDay(for: .now).addingTimeInterval(86400 + 19 * 3600)
-                try model.calendarForChecks.addForChecks("Dentist", from: start, to: start.addingTimeInterval(3600))
-                await model.comeBack()
-                await model.load(Dates.string(start))
-                let found = model.plan?.days.flatMap(\.events).first { $0.title == "Dentist" }
+                func found() async -> Event? { await model.comeBack(); await model.load(Dates.string(start)); return model.plan?.days.flatMap(\.events).first { $0.title == "Dentist" } }
+                if await found() == nil { try model.calendarForChecks.addForChecks("Dentist", from: start, to: start.addingTimeInterval(3600)) }
+                let found = await found()
                 print("DEMO calendar", found?.start == 1140 ? "ok" : "FAIL")
                 await model.load()
             } catch { print("DEMO calendar FAIL", error) }

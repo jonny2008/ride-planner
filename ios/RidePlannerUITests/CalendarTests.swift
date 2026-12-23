@@ -18,13 +18,14 @@ final class CalendarTests: XCTestCase {
 
         // The demo adds “Dentist” to the simulator's calendar, tomorrow at 19:00.
         app.terminate()
-        app.launchArguments = ["-demo", "-screen", "today"]
+        app.launchArguments = ["-demo", "-screen", "week"]
         app.launch()
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now)!
-        app.tabBars.buttons["Week"].tap()
-        if Calendar.current.component(.weekday, from: tomorrow) == 2 { app.buttons["Week after"].tap() }
-        let day = tomorrow.formatted(.dateTime.day())
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ", \(day), ")).firstMatch
+        let row = app.buttons["day-" + tomorrow.formatted(.iso8601.year().month().day())]
+        if Calendar.current.component(.weekday, from: tomorrow) == 2 { // a new week starts tomorrow
+            XCTAssertTrue(app.buttons["Week after"].waitForExistence(timeout: 60))
+            app.buttons["Week after"].tap()
+        }
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
         XCTAssertTrue(app.staticTexts["Dentist"].waitForExistence(timeout: 20))

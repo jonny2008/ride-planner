@@ -11,7 +11,7 @@ struct WeekView: View {
                     if let changed = plan.changed, !changed.isEmpty { changes(changed) }
                     Section {
                         ForEach(plan.days) { day in
-                            Button { editing = DayID(id: day.date) } label: { DayRow(day: day) }.buttonStyle(.plain)
+                            Button { editing = DayID(id: day.date) } label: { DayRow(day: day) }.buttonStyle(.plain).accessibilityIdentifier("day-\(day.date)")
                                 .swipeActions(edge: .trailing) {
                                     if !day.isPast, !day.fixed, day.min > 0 { Button("Rest", systemImage: "bed.double") { Task { await model.change(Op("set_session", ["date": day.date, "kind": "rest"])) } }.tint(.fitness) }
                                 }
