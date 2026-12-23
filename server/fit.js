@@ -1,6 +1,7 @@
 // A planned session as a .fit workout, the file that Garmin and Hammerhead devices follow.
 // The format: https://developer.garmin.com/fit/articles/file-types/workout.html
 import { KINDS, parseDate } from '../shared/engine.js';
+import { FILE } from './name.js';
 
 const ENUM = 0x00, U16 = 0x84, U32 = 0x86, U32Z = 0x8c, TEXT = 0x07, NONE = 0xffffffff;
 const NAME = 32, STEP = 16; // bytes for the names, the last one always empty
@@ -28,7 +29,7 @@ function block(local, global, fields, rows) {
   return out;
 }
 
-export const fileName = day => `RidePlanner-${day.date.replaceAll('-', '')}.fit`;
+export const fileName = day => `${FILE}-${day.date.replaceAll('-', '')}.fit`;
 
 // `way` is how the rider follows it: power, hr or effort. A step without a number for that way is left open, with the effort in its name.
 export function fitFor(day, way, now) {

@@ -1,13 +1,15 @@
-# Ride Planner
+# Legroom
 
 Plans your cycling week around your calendar, recovery, weather and goals. It is a Windows app, and everything it knows stays on your own computer.
 
 ## Install it on Windows
 
-1. Open **Ride-Planner-Setup** from the newest [release](https://github.com/jonny2008/ride-planner/releases/latest). It installs for you only, needs no administrator, and puts Ride Planner on the desktop and in the Start menu.
+1. Open **Legroom-Setup** from the newest [release](https://github.com/jonny2008/ride-planner/releases/latest). It installs for you only, needs no administrator, and puts Legroom on the desktop and in the Start menu.
 2. Windows may say it "protected your PC", because the installer isn't signed. Choose **More info**, then **Run anyway** if you are happy to. If Smart App Control is on, Windows may block unsigned apps altogether.
 
-If you used the older version with the black window, close that window first. Your plan, settings and keys carry over, and you can then delete the old folder.
+The app was called Ride Planner up to version 0.7.0. Install Legroom over it, or let it update: Legroom takes its place, and your plan, settings and keys carry over. If Ride Planner was pinned to the taskbar, pin Legroom again.
+
+If you used the oldest version, with the black window, close that window first. You can then delete its folder.
 
 ## Updates
 
@@ -17,7 +19,7 @@ The releases are in this private repository, so the app needs a key that can rea
 
 ## Your data
 
-It is in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux), apart from the app, so updating or uninstalling leaves it alone. Keys for the connected services are stored there unencrypted.
+It is in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux), apart from the app and still under the old name, so updating or uninstalling leaves it alone. Keys for the connected services are stored there unencrypted.
 
 ## Connect your accounts
 
