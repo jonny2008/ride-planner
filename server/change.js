@@ -2,7 +2,7 @@
 // Anything malformed is skipped, so it can never reach the plan.
 import { randomUUID } from 'node:crypto';
 import { same } from './sources.js';
-import { DAYS, GOAL_LIMITS, KINDS, clamp, dur, goalText, hm, parseDate, toMin } from '../shared/engine.js';
+import { DAYS, GOAL_LIMITS, KINDS, clamp, dur, goalText, hm, parseDate, titleKey, toMin } from '../shared/engine.js';
 
 const HRV = ['low', 'unbalanced', 'balanced'], LEGS = ['heavy', 'ok', 'fresh'];
 const newId = p => p + randomUUID().slice(0, 8);
@@ -65,6 +65,7 @@ const ops = {
     if (!x.open(c.date) || a == null || b == null || b <= a || s.events.length > 500) return;
     const e = { id: newId('e'), title: String(c.title || 'Busy').trim().slice(0, 80) || 'Busy', date: c.date, start: a, end: b, draining: c.draining === true };
     s.events.push(e);
+    if (c.away === true) s.away = { ...s.away, [titleKey(e.title)]: true };
     return `Added to ${dayName(e.date, x.today)}: ${e.title}, ${hm(a)} to ${hm(b)}`;
   },
   // Events the rider typed in are deleted. Events from a linked calendar are only ignored here, never changed there.
@@ -89,6 +90,13 @@ const ops = {
     else if (c.draining) s.marks[e.id] = { ...s.marks[e.id], draining: true, date: e.date };
     else delete s.marks[e.id];
     return `${e.title} ${c.draining ? 'marked as draining' : 'is no longer marked as draining'}`;
+  },
+  // Kept by name, so a lecture or a shift only has to be marked once.
+  mark_away(s, c, x) {
+    const e = typeof c.away === 'boolean' && (s.events.find(e => e.id === c.id) ?? x.calendar.find(e => e.id === c.id));
+    if (!e) return;
+    s.away = Object.fromEntries(Object.entries({ ...s.away, [titleKey(e.title)]: c.away }).slice(-300));
+    return `${e.title} is ${c.away ? 'away from home' : 'at home'}`;
   },
   set_session(s, c, x) {
     if (!x.open(c.date) || !Object.hasOwn(KINDS, c.kind) || KINDS[c.kind].fixed) return;
@@ -116,16 +124,21 @@ const ops = {
   },
   clear_checkin(s, c, x) { if (s.checks[x.today]) { delete s.checks[x.today]; return 'Check-in cleared'; } },
   profile(s, c) {
-    const p = s.profile, was = JSON.stringify(p);
+    const p = s.profile, was = JSON.stringify(p), old = { ...p };
     const ftp = p.ftp;
     if (c.ftp === null) p.ftp = null; else if (number(c.ftp)) p.ftp = clamp(Math.round(number(c.ftp)), 80, 500);
     if (p.ftp !== ftp) delete p.ftpFrom; // a number the rider typed is their own
     if (c.maxHr === null) p.maxHr = null; else if (number(c.maxHr)) p.maxHr = clamp(Math.round(number(c.maxHr)), 120, 230);
-    for (const f of ['power', 'trainer']) if (typeof c[f] === 'boolean') p[f] = c[f];
+    for (const f of ['power', 'trainer', 'indoors', 'dark', 'cycleIn']) if (typeof c[f] === 'boolean') p[f] = c[f];
     if (['any', 'morning', 'evening'].includes(c.prefer)) p.prefer = c.prefer;
+    if (['none', 'light', 'any'].includes(c.wet)) p.wet = c.wet;
+    if (number(c.indoorMax)) p.indoorMax = clamp(Math.round(number(c.indoorMax) / 15) * 15, 60, 300);
+    if (c.travel === null || number(c.travel) === 0) p.travel = null; else if (number(c.travel)) p.travel = clamp(Math.round(number(c.travel)), 5, 180);
     const a = toMin(c.earliest) ?? p.earliest, b = toMin(c.latest) ?? p.latest;
     if (b - a >= 60) { p.earliest = a; p.latest = b; }
+    if (c.lat === null) { p.lat = p.lon = null; p.place = ''; }
     if (number(c.lat) != null && number(c.lon) != null && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180) { p.lat = number(c.lat); p.lon = number(c.lon); p.place = String(c.place ?? '').slice(0, 120); }
+    if (p.from) p.from = Object.fromEntries(Object.entries(p.from).filter(([k]) => p[k] === old[k])); // the same goes for these
     return JSON.stringify(p) === was ? undefined : 'Your details updated';
   },
   finish_setup(s) { s.setup = true; return 'Setup finished'; },

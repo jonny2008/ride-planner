@@ -58,7 +58,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   // Agreeing to share with one company doesn't cover the next.
   const endOldConsent = () => { if (consent().on.length !== shared().length) setConsent([]); };
   // Every service whose data may have shaped the plan as it stands, including through what was kept from it earlier.
-  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...[...s.goals, ...s.events, ...Object.values(s.locks)].map(x => x.from), ...Object.values(s.checks[today()]?.from ?? {}));
+  const planOrigins = s => mergeOrigins(here().map(x => ({ source: x.id })), store.rides(E.addDays(today(), -60)).filter(r => source(r.source)).map(r => ({ source: r.source, ...(r.via ? { via: r.via } : {}) })), s.profile.ftpFrom, ...Object.values(s.profile.from ?? {}), ...[...s.goals, ...s.events, ...Object.values(s.locks)].map(x => x.from), ...Object.values(s.checks[today()]?.from ?? {}));
   // Before version 0.4 none of this was marked, so on the first start anything that could be a service's counts as one.
   if (!store.getDoc('origins', 0)) {
     const s = store.state(), all = planOrigins(s), hit = store.rides().find(r => source(r.source) && r.best20 && Math.round(r.best20 * .95) === s.profile.ftp);
@@ -170,7 +170,9 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   const planned = () => store.getDoc('planned', {});
   app.get('/api/science', (req, res) => res.json({ checked: CHECKED, levels: LEVELS, topics: TOPICS }));
 
-  const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(), may = allowed(shared()); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, plans[r.date], E.KINDS, E.dur), hidden: !may(r.source, r.via) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
+  // A short easy ride by someone who cycles to work isn't compared with that day's session.
+  const commute = (p, r, plan) => p.cycleIn && p.travel && !r.hard && r.min <= p.travel * 1.6 + 5 && plan?.min > r.min * 1.3;
+  const rideList = () => { const p = store.state().profile, list = store.rides(E.addDays(today(), -400)).map(r => withLoad(r, p)), plans = planned(), may = allowed(shared()); return { rides: list.map((r, i) => i < 10 && r.bike ? { ...r, review: review(r, commute(p, r, plans[r.date]) ? null : plans[r.date], E.KINDS, E.dur), hidden: !may(r.source, r.via) } : r), load: loadSummary(list, today()), today: today(), profile: { ftp: p.ftp, maxHr: p.maxHr } }; };
   app.get('/api/rides', (req, res) => res.json(rideList()));
   app.post('/api/rides', (req, res) => {
     const b = req.body ?? {}, min = Math.round(+b.min), km = +b.km || null, hr = +b.hr || null, np = +b.np || null;

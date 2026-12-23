@@ -22,11 +22,11 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
     profile: p, goals: state.goals, locks: state.locks, skips: state.skips,
     days: dates.map(date => {
       const all = [
-        ...linked[date].map(e => ({ ...e, ...state.marks[e.id], date })),
-        ...state.events.filter(e => e.date === date).map(e => ({ ...e, own: true })),
+        ...linked[date].map(e => ({ ...e, ...state.marks[e.id], date, away: state.away?.[E.titleKey(e.title)] ?? !!e.away })),
+        ...state.events.filter(e => e.date === date).map(e => ({ ...e, own: true, away: !!state.away?.[E.titleKey(e.title)] })),
       ].sort((a, b) => a.start - b.start);
       const w = forecast?.[date];
-      return { events: all.filter(e => !e.ignore), ignored: all.filter(e => e.ignore).length, done: older.filter(r => r.date === date).reverse(), rain: !!w?.rain, ice: !!w?.ice, forecast: !!w, ...sunTimes(E.parseDate(date), p.lat ?? LONDON.lat, p.lon ?? LONDON.lon) };
+      return { events: all.filter(e => !e.ignore), ignored: all.filter(e => e.ignore).length, done: older.filter(r => r.date === date).reverse(), rain: !!w?.rain, ice: !!w?.ice, sky: E.skyOf(w?.hours, p), forecast: !!w, ...sunTimes(E.parseDate(date), p.lat ?? LONDON.lat, p.lon ?? LONDON.lon) };
     }),
   };
   return { week, load, from: { sleep: own.sleep == null ? nameOf(night.sleepFrom) : null, hrv: own.hrv == null && night.hrv ? nameOf(night.hrvFrom) : null, load: [...new Set(rides.filter(r => r.date >= E.addDays(today, -35)).map(r => nameOf(r.source)))].filter(Boolean).join(' and ') || null } };
@@ -34,21 +34,21 @@ export function buildWeek(store, state, monday, { now = new Date(), forecast = n
 
 export function view(store, state, monday, opts) {
   const { week, load, from } = buildWeek(store, state, monday, opts), P = E.plan(week), k = week.check;
-  const total = P.days.reduce((a, d) => a + d.min, 0);
+  const total = P.days.reduce((a, d) => a + d.min + (d.commute ?? 0), 0);
   return {
     plan: P,
     json: {
       monday, today: E.iso(opts?.now ?? new Date()), thisWeek: week.today >= 0 && week.today < 7, now: week.now,
       check: { ...(k ?? { sleep: null, hrv: null, legs: null }), score: week.today >= 0 && week.today < 7 ? E.readiness(week) : null, from }, load,
-      sum: { min: total, hard: P.days.filter(d => d.kind === 'hard' || E.KINDS[d.kind]?.hard).length, off: P.days.filter(d => !d.min).length },
+      sum: { min: total, hard: P.days.filter(d => d.kind === 'hard' || E.KINDS[d.kind]?.hard).length, off: P.days.filter(E.isOff).length },
       days: P.days.map((d, i) => ({
         ...d, done: undefined, day: E.DAYS[i], today: i === week.today, label: E.label(d), name: d.past ? (d.min ? 'Ridden' : 'No ride recorded') : E.KINDS[d.kind].name, hard: d.kind === 'hard' || !!E.KINDS[d.kind]?.hard, fixed: !!E.KINDS[d.kind]?.fixed,
-        target: d.past ? '' : E.target(state.profile, d.kind, d.min), segments: d.past ? [] : E.segments(d.kind, d.min), steps: d.past ? [] : E.steps(state.profile, d.kind, d.min), reasons: E.reasons(week, P, i),
+        target: d.past ? '' : !d.min && d.commute ? 'Nothing more than your ride there and back' : E.target(state.profile, d.kind, d.min), segments: d.past ? [] : E.segments(d.kind, d.min), steps: d.past ? [] : E.steps(state.profile, d.kind, d.min), reasons: E.reasons(week, P, i),
         events: week.days[i].events, ignored: week.days[i].ignored, noStrength: !!state.skips[d.date], rides: week.days[i].done.map(r => ({ id: r.id, name: r.name, min: r.min, km: r.km, load: r.load, start: E.toMin(r.start.slice(11, 16)), hard: r.hard })),
       })),
       goals: state.goals.map(g => ({ ...g, progress: E.progress(week, P, g) })),
       season: E.season(state.goals, E.iso(opts?.now ?? new Date())),
-      verdict: E.verdict(week, P), links: E.links(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup,
+      verdict: E.verdict(week, P), links: E.links(week, P), around: E.around(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup,
     },
   };
 }

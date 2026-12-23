@@ -59,6 +59,16 @@ For Claude you can also sign in from a terminal instead of pasting a key:
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 ```
 
+## Fit it around your days
+
+Under your week is a short list of things the plan works around. Each is one box or menu, the plan updates as soon as you change it, and the text beside it says what it is doing this week.
+
+- **Town:** brings in the forecast. It is read hour by hour for the next six days, so a ride can go in the dry part of a day, and by whole days after that.
+- **Riding outside:** how much rain you ride in, and whether you ride in the dark.
+- **Riding indoors:** sessions move inside when it is bad outside, up to the longest you want to ride there. You can also always ride indoors.
+- **Work or university:** keeps travel time free around anything away from home. Calendar events with a place count by themselves, and you can tick others on the day. If you cycle there, those minutes count towards your weekly hours, except on days with bad weather.
+- **Hours you can ride**, and when you like to.
+
 ## Take a session with you
 
 Pick a day and press **Send it to a device**. No other account is needed. Choose to follow the session by watts, heart rate or how hard it feels.
@@ -80,9 +90,10 @@ If you already use intervals.icu, connect it in Settings and it can take your se
 ## What goes where
 
 - The week is built on your computer by fixed rules in `shared/engine.js`. The AI only suggests changes, and nothing changes until you press Apply.
-- A chat message sends the AI you picked your plan, goals, calendar titles, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer and the hours you ride) and recent chat. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
+- A chat message sends the AI you picked your plan, goals, calendar titles, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer, the hours and weather you ride in, how many minutes away work or university is, and on which days you cycle there) and recent chat. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
 - Claude Opus 5.6 needs 30-day data retention. If it declines a message, another Claude model answers.
-- If you set a town, its coordinates go to Open-Meteo for the forecast. That service is free for non-commercial use.
+- If you set a town, the name you type and its coordinates, rounded to about a kilometre, go to Open-Meteo for the forecast. That service is free for non-commercial use.
+- The plan only uses whether an event is away from home. The place itself stays in the calendar copy on your computer and in your data download. Your town, event places and your away marks never go to the AI, but the minutes you cycle there and back on each day do.
 - **Do not host this for other people as it is.** It has no accounts, and Garmin personal keys are for their owner only. Other riders need Garmin's official developer access. Google also says its free Gemini plan can't be used in an app offered to people in the UK, EEA or Switzerland.
 - When Garmin and another service have the same night or ride, Garmin's is used. For Polar and WHOOP, HRV counts as unbalanced or low when last night is well below your own last two months, after 14 nights.
 - The recovery score, training load, season plan and FTP estimate are simple rules, not medical advice. The **Science** page says what each rule rests on, how strong the evidence is and which parts are our own judgement.

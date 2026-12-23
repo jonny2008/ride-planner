@@ -35,6 +35,9 @@ export async function refresh(store, { force = false } = {}) {
 }
 
 const text = v => String((v && typeof v === 'object' ? v.val : v) ?? '').trim().slice(0, 120);
+// Whether an event looks like somewhere to travel to. The plan only gets the answer. The place stays in the stored copy of the calendar.
+const ONLINE = /https?:|\b(online|virtual|remote|teams|zoom|webex|skype|google meet|phone|call|home|tbc|tba|n\/a)\b/i;
+export const isAway = place => { const p = text(place); return !!p && !ONLINE.test(p); };
 function busy(e) {
   const ms = String(e['MICROSOFT-CDO-BUSYSTATUS'] ?? e['microsoft-cdo-busystatus'] ?? '').toUpperCase();
   return e.status !== 'CANCELLED' && e.transparency !== 'TRANSPARENT' && ms !== 'FREE';
@@ -62,7 +65,7 @@ export function eventsFor(store, dates) {
           const s = allDay ? 0 : start < a ? 0 : mins(start), f = allDay ? 0 : end >= b ? 1440 : mins(end);
           if (!allDay && f <= s) continue;
           const title = text(x.summary ?? src.summary) || 'Busy';
-          out[date].push({ id: 'c' + createHash('sha1').update([feed.id, e.uid, iso(start), date, s].join('|')).digest('hex').slice(0, 14), title, start: s, end: f, allDay, calendar: feed.name });
+          out[date].push({ id: 'c' + createHash('sha1').update([feed.id, e.uid, iso(start), date, s].join('|')).digest('hex').slice(0, 14), title, start: s, end: f, allDay, away: !allDay && isAway(src.location), calendar: feed.name });
         }
       }
     }

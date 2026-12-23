@@ -17,6 +17,7 @@ const Change = z.object({
   date: z.string(), start: z.string(), end: z.string(), title: z.string(), kind: z.enum(['', ...Object.keys(KINDS).filter(k => !KINDS[k].fixed)]), minutes: z.number(),
   flag: z.enum(['', 'yes', 'no']), sleep: z.number(), hrv: z.enum(['', 'low', 'unbalanced', 'balanced']), legs: z.enum(['', 'heavy', 'ok', 'fresh']),
   ftp: z.number(), power: z.enum(['', 'yes', 'no']), trainer: z.enum(['', 'yes', 'no']),
+  travel: z.number(), cycle_there: z.enum(['', 'yes', 'no']),
 });
 export const Answer = z.object({ reply: z.string(), changes: z.array(Change) });
 
@@ -40,9 +41,9 @@ const yes = v => v === 'yes' ? true : v === 'no' ? false : undefined;
 export function toChange(c) {
   const o = { op: c.op };
   for (const k of ['id', 'type', 'name', 'date', 'start', 'end', 'title', 'kind', 'hrv', 'legs']) if (c[k]) o[k] = c[k];
-  for (const k of ['target', 'minutes', 'sleep', 'ftp']) if (c[k]) o[k] = c[k];
+  for (const k of ['target', 'minutes', 'sleep', 'ftp', 'travel']) if (c[k]) o[k] = c[k];
   if (c.op === 'add_goal' || c.op === 'update_goal') o.first = yes(c.flag); else o.draining = yes(c.flag);
-  if (c.op === 'profile') { o.power = yes(c.power); o.trainer = yes(c.trainer); delete o.date; }
+  if (c.op === 'profile') { o.power = yes(c.power); o.trainer = yes(c.trainer); o.cycleIn = yes(c.cycle_there); delete o.date; }
   return Object.fromEntries(Object.entries(o).filter(e => e[1] !== undefined));
 }
 
@@ -73,7 +74,7 @@ Changes. Fill the fields listed for the operation and leave every other field as
 - skip_strength: date, when strength should not be on that day
 - free_day: date, to let the rules plan a fixed day again
 - checkin: this morning only. sleep in hours, hrv, legs
-- profile: ftp in watts, power "yes" or "no" for a power meter, trainer "yes" or "no" for an indoor trainer
+- profile: ftp in watts, power "yes" or "no" for a power meter, trainer "yes" or "no" for an indoor trainer, travel in minutes each way to work or university, cycle_there "yes" or "no" for riding that way
 
 Use an empty changes list when nothing should change.`;
 
@@ -82,7 +83,7 @@ export const ready = (p, key) => p.claude ? claudeLogin(key) : !!key;
 
 const slim = v => ({
   days: v.days.map(d => ({
-    date: d.date, weekday: d.day, ...(d.past ? { ridden_minutes: d.min } : { session: d.kind, minutes: d.min, start: d.start == null ? null : hm(d.start), indoors: !!d.inside, fixed_by_rider: !!d.locked, does_not_fit: !!d.clash, strength_at: d.strength ? hm(d.strength.start) : null }),
+    date: d.date, weekday: d.day, ...(d.past ? { ridden_minutes: d.min } : { session: d.kind, minutes: d.min, start: d.start == null ? null : hm(d.start), indoors: !!d.inside, ...(d.commute ? { riding_there_and_back_minutes: d.commute } : {}), fixed_by_rider: !!d.locked, does_not_fit: !!d.clash, strength_at: d.strength ? hm(d.strength.start) : null }),
     calendar: d.events.map(e => ({ id: e.id, title: e.title, ...(e.allDay ? { all_day: true } : { start: hm(e.start), end: hm(e.end) }), draining: !!e.draining })),
   })),
 });
@@ -92,7 +93,7 @@ export function buildMessages(history, thisWeek, nextWeek, extra, keep = 20) {
   const data = {
     now: `${thisWeek.today} ${hm(thisWeek.now)}`, recovery_out_of_100: thisWeek.check.score, check_in: { sleep_hours: thisWeek.check.sleep, hrv: thisWeek.check.hrv, legs: thisWeek.check.legs },
     training_load: { last_7_days: thisWeek.load.week, usual_week: thisWeek.load.usual, compared_with_usual: thisWeek.load.state ?? 'not enough rides yet' },
-    rider: { ftp: p.ftp, power_meter: p.power, indoor_trainer: p.trainer, rides_between: [hm(p.earliest), hm(p.latest)], prefers: p.prefer },
+    rider: { ftp: p.ftp, power_meter: p.power, indoor_trainer: p.trainer, rides_between: [hm(p.earliest), hm(p.latest)], prefers: p.prefer, longest_indoor_ride_minutes: p.trainer ? p.indoorMax : null, always_rides_indoors: !!(p.trainer && p.indoors), rides_in_the_dark: !!p.dark, rides_in_rain: p.wet, travel_minutes_each_way: p.travel ?? null, cycles_there: !!(p.travel && p.cycleIn) },
     goals_in_order: thisWeek.goals.map(({ progress, ...g }) => g), season: thisWeek.season && { event: thisWeek.season.name, date: thisWeek.season.date, this_week: thisWeek.season.weeks[0] }, ...extra, this_week: slim(thisWeek), next_week: slim(nextWeek),
   };
   const turns = history.slice(-keep).map(m => ({
