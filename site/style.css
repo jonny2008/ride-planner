@@ -44,7 +44,8 @@ button,input{font:inherit;color:inherit}
 
 /* Top */
 .top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 32px;padding-block:20px 0}
-.brand{display:flex;align-items:baseline;gap:10px;padding-top:9px;min-height:44px;font:600 26px/1 var(--serif);text-decoration:none}
+.brand{display:flex;align-items:baseline;gap:10px;padding-top:9px;min-height:44px;font:400 26px/1 var(--serif);text-decoration:none}
+.brand b{font-weight:700}
 .brand small{font:500 16px/1 Figtree,sans-serif;color:var(--mute)}
 .top nav{display:flex;gap:clamp(14px,2.2vw,28px);font-size:16px;font-weight:500}
 .top nav a{display:flex;align-items:center;min-height:44px;text-decoration:none}

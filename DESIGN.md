@@ -65,4 +65,4 @@ They answer "why this session?". Each input (calendar, sleep, HRV, legs, the las
 
 ## Words
 
-Plain and specific. Say what happens. Don't promise a service, price or date that isn't settled, and make no medical claims. The product name is Legroom. Keep it in one place in each app, because it could still change.
+Plain and specific. Say what happens. Don't promise a service, price or date that isn't settled, and make no medical claims. The product name is LegRoom, one word with a capital R, everywhere it is plain text. As a logo, in Newsreader, "Leg" is 700 and "Room" is 400, in one colour. The owner chose this on 23 December 2026 after someone read "Legroom" as "Le Groom". Keep it in one place in each app, because it could still change.
