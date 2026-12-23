@@ -49,7 +49,7 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(Dates.long(day.date)).foregroundStyle(Color.mute)
             Text(day.name).font(.session).tracking(-0.6).padding(.top, 2).accessibilityAddTraits(.isHeader)
-            Text(summary(day)).font(.lead).padding(.top, 2)
+            if let summary = summary(day) { Text(summary).font(.lead).padding(.top, 2) }
             if !day.segments.isEmpty { EffortProfile(segments: day.segments, description: day.target).frame(height: 116).padding(.top, 22) }
             if !day.target.isEmpty { Text(day.target).padding(.top, 12) }
             if !day.isPast, !day.fixed {
@@ -58,10 +58,10 @@ struct TodayView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func summary(_ day: Day) -> String {
+    private func summary(_ day: Day) -> String? {
         if day.isPast { return day.min > 0 ? "\(Clock.length(day.min)) done" : "No ride recorded" }
         if day.isClash { return "\(Clock.length(day.min)). It doesn’t fit around your day yet." }
-        guard day.min > 0 else { return "No riding today" }
+        guard day.min > 0 else { return nil } // the line below says there is no riding
         return [Clock.length(day.min), day.start.map { "at \(Clock.time($0))" }, day.inside == true ? "indoors" : "outdoors"].compactMap { $0 }.joined(separator: " ")
     }
 

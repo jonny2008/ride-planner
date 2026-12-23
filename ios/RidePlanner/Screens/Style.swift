@@ -95,13 +95,15 @@ struct Page<Content: View>: View {
     var body: some View {
         List { Group { content }.listRowBackground(Color.page).listRowSeparatorTint(.rule).foregroundStyle(Color.ink) }
             .listStyle(.grouped).scrollContentBackground(.hidden).background(Color.page)
-            .buttonStyle(RowButton()).font(.text)
+            .environment(\.defaultMinListHeaderHeight, 1).contentMargins(.top, 0, for: .scrollContent).buttonStyle(RowButton()).font(.text)
     }
 }
 struct Heading: View {
     let text: String
+    @Environment(\.defaultMinListHeaderHeight) private var inList // set only for headers of a Page
+    private var top: CGFloat { inList == nil ? 0 : 12 }
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.heading).foregroundStyle(Color.ink).textCase(nil).accessibilityAddTraits(.isHeader) }
+    var body: some View { Text(text).font(.heading).foregroundStyle(Color.ink).textCase(nil).padding(.top, top).accessibilityAddTraits(.isHeader) }
 }
 struct Footnote: View {
     let text: LocalizedStringKey

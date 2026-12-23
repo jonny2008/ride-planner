@@ -39,7 +39,7 @@ struct WeekView: View {
             Spacer()
             if let plan = model.plan {
                 VStack(spacing: 1) {
-                    Text(Clock.length(plan.sum.min)).font(.heading)
+                    Text(Clock.length(plan.sum.min)).font(.lead.weight(.semibold))
                     Text("\(many(plan.sum.hard, "hard session")), \(many(plan.sum.off, "day")) off").font(.note)
                 }
                 .accessibilityElement(children: .combine)
@@ -50,7 +50,7 @@ struct WeekView: View {
         }
         .foregroundStyle(Color.ink)
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(Color.page).overlay(alignment: .bottom) { Rule() }
+        .background(Color.page)
     }
     private func move(_ days: Int) { guard let monday = model.plan?.monday else { return }; Task { await model.load(Dates.add(days, to: monday)) } }
 
@@ -70,7 +70,7 @@ private struct DayRow: View {
                 Text(day.day.prefix(3)).font(.name)
                 Text(String(Int(day.date.suffix(2)) ?? 0)).font(day.today ? .smallStrong : .small).foregroundStyle(day.today ? Color.ink : .mute)
             }
-            .frame(minWidth: 42)
+            .frame(minWidth: 46)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(day.name).font(.strong).foregroundStyle(day.isPast ? Color.mute : .ink)
@@ -85,6 +85,7 @@ private struct DayRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the day")
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
     private var detail: String {
         if day.isClash { return "Doesn’t fit" }

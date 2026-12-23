@@ -77,6 +77,8 @@ jobs:
         with: { name: iphone, path: out }
       - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
         run: |
-          (cd out && zip -qr ../pictures.zip shots *.log)
+          [ "$GITHUB_REF_NAME" = main ] || END="-${GITHUB_REF_NAME##*/}" # branches build side by side, so each keeps files of its own
+          (cd out && zip -qr "../pictures$END.zip" shots *.log)
+          [ -f out/RidePlanner.ipa ] && mv out/RidePlanner.ipa "RidePlanner$END.ipa"
           gh release view iphone-latest > /dev/null 2>&1 || gh release create iphone-latest --draft --title "iPhone app, newest build" --notes "Unsigned. See ios/README.md for how to put it on an iPhone."
-          gh release upload iphone-latest $(ls out/RidePlanner.ipa 2> /dev/null) pictures.zip --clobber # after a failure, only the pictures
+          gh release upload iphone-latest $(ls RidePlanner*.ipa 2> /dev/null) pictures*.zip --clobber # after a failure, only the pictures

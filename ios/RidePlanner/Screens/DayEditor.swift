@@ -11,8 +11,8 @@ struct DayEditor: View {
             Page {
                 if let plan = model.plan, let day = plan.days.first(where: { $0.date == date }) {
                     Section {
-                        Text(day.name).font(.session).tracking(-0.6)
-                        if !day.segments.isEmpty { EffortProfile(segments: day.segments, description: day.target).frame(height: 80).padding(.vertical, 6); Text(day.target) }
+                        Text(day.name).font(.session).tracking(-0.6).listRowSeparator(.hidden)
+                        if !day.segments.isEmpty { EffortProfile(segments: day.segments, description: day.target).frame(height: 80).padding(.bottom, 6).listRowSeparator(.hidden); Text(day.target) }
                     }
                     if day.fixed { Section { Text("This comes from your event goal. Change the date there to move it.") } } else if !day.isPast { session(day, plan) }
                     commitments(day, open: day.date >= plan.today)

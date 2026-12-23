@@ -26,7 +26,7 @@ struct SetupView: View {
                                 Spacer()
                                 Image(systemName: aim == id ? "checkmark.circle.fill" : "circle").foregroundStyle(aim == id ? AnyShapeStyle(Color.ink) : AnyShapeStyle(Color.mute))
                             }
-                            .contentShape(.rect)
+                            .contentShape(.rect).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                         }
                         .buttonStyle(.plain).accessibilityAddTraits(aim == id ? .isSelected : [])
                     }
