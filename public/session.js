@@ -71,7 +71,7 @@ ${way === 'hr' && day.steps.some(s => !s.hr) ? '<p class="small">Those hard effo
     const top = Math.max(...day.steps.map(s => s.power[1]));
     guide.innerHTML = `<div class="g-top row gap"><p id="g-of"></p><div class="row"><label class="tick"><input type="checkbox" id="g-beep"${kept('beep') === 'off' ? '' : ' checked'}>Beeps</label><label class="tick" id="g-voice"><input type="checkbox" id="g-say"${kept('say') === 'on' ? ' checked' : ''}>Voice</label><button data-g="end">End</button></div></div>
 <div class="g-main"><h2 id="g-name" aria-live="polite"></h2><p id="g-left" role="timer"></p><p id="g-aim"></p><p id="g-more"></p><p id="g-next"></p></div>
-<div><div id="g-bars" aria-hidden="true">${day.steps.map(s => `<i class="${s.part === 'work' ? 'h' : ''}" style="flex:${s.min};height:${s.power[1] / top * 100}%"></i>`).join('')}<b id="g-at"></b></div><p id="g-total" class="small"></p><p class="small">If you feel unwell, stop and get help.</p></div>
+<div><div id="g-bars" aria-hidden="true">${day.steps.map(s => `<i class="${s.part === 'work' ? 'h' : ''}" style="flex:${s.min};height:${s.power[1] / top * 100}%"></i>`).join('')}<b id="g-at"></b></div><p id="g-total" class="small"></p></div>
 <div class="row g-keys"><button data-g="back">Back a part</button><button class="go" data-g="go" id="g-go">Pause</button><button data-g="skip">Skip this part</button></div>`;
     el('g-voice').hidden = !voice();
     if (!guide.open) guide.showModal();

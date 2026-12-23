@@ -191,7 +191,7 @@ const meter = l => `<span class="level"><i aria-hidden="true">${['weak', 'some',
 const science = () => run(async () => {
   if (!S) {
     S = await api('science', { method: 'GET' });
-    $('sci').innerHTML = `<p>Most studies are small, and many of the people in them were trained men. Results may differ for you. None of this is medical advice. If you feel unwell, stop and get help.</p>
+    $('sci').innerHTML = `<p>Most studies are small, and many of the people in them were trained men. Results may differ for you. None of this is medical advice.</p>
 <dl class="levels">${Object.entries(S.levels).map(([k, [, t]]) => `<div><dt>${meter(k)}</dt><dd class="small">${t}</dd></div>`).join('')}</dl>
 ${S.topics.map(t => `<article id="science-${t.id}" tabindex="-1"><div><h2>${t.title}</h2>${meter(t.level)}${t.who ? `<p class="small">Studied in: ${t.who}</p>` : ''}</div><div class="stack">
 <div><h3>What the app does</h3><p>${t.does}</p></div>${t.found ? `<div><h3>What studies found</h3><p>${t.found}</p></div>` : ''}<div><h3>What we can’t be sure of</h3><p>${t.unsure}</p></div>
