@@ -39,7 +39,7 @@ The website has it now. The apps get it next, each in its own change.
 ## Space and shape
 
 - Steps of 4px. Left aligned. Sections are separated by space and thin rules, not by boxes.
-- Radius: 4px for bars, 8px for buttons and fields, 14px for the few real panels, such as the chat.
+- Radius: 4px for bars, 8px for buttons and fields, 14px for the few real panels, such as the chat in the apps.
 - No shadows. Buttons are at least 44px tall: filled `ink` for the main action, outlined for the rest.
 
 ## The connection lines
