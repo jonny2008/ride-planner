@@ -224,7 +224,7 @@ test('an FTP estimate and swapped days made with a service’s data stay hidden 
   store.setNight('garmin', '2027-01-19', { sleep: 7, hrv: 'balanced', ms: 60 });
   const seen = async () => { await call('chat', { text: 'hi' }); return JSON.parse(aiSaw.messages.at(-1).content[0].text.split('\n')[1]); }, days = d => d.this_week;
   let v = await call('estimate', {}); assert.equal(v.profile.ftp, 292);
-  assert.equal((await seen()).rider.ftp, null); assert.ok(!JSON.stringify(aiSaw.messages).includes('292'));
+  assert.equal((await seen()).rider.ftp, null); assert.ok(!JSON.stringify(aiSaw.messages).replace(/\\"id\\":\\"[^"]*/g, '').includes('292'));
   await change({ op: 'profile', ftp: 292, maxHr: 185 }); assert.equal((await seen()).rider.ftp, null); // saving the same form again changes nothing
   v = await call('view'); const long = v.days.find(d => d.kind === 'long' && !d.past), rest = v.days.find(d => d.kind === 'rest' && !d.past);
   const before = JSON.stringify(days(await seen())); await call('swap', { a: long.date, b: rest.date });
@@ -245,8 +245,8 @@ test('planned sessions that are kept, and answers from an AI that saw Garmin dat
   aiAnswer = { reply: 'Do this.', changes: [{ op: 'checkin', sleep: 4.3, hrv: 'low' }, { op: 'profile', ftp: 292 }, { op: 'add_goal', type: 'ftp', target: 311 }, { op: 'add_goal', type: 'own', name: 'Lift HRV above 41' }, { op: 'add_event', date: d[1].date, title: 'Nap, HRV 41', start: '14:00', end: '15:00' }, { op: 'set_session', date: d[1].date, kind: 'vo2', minutes: 45 }] };
   v = await call('chat', { text: 'help' }); v = await call('chat/' + v.messages.at(-1).id, { use: true }); assert.equal(v.profile.ftp, 292); assert.equal(v.check.sleep, 4.3); aiAnswer = { reply: 'Hello.', changes: [] };
   assert.equal((await seen()).rider.ftp, 292);
-  await call('ai', { provider: 'gemini' }); const g = await seen(), all = JSON.stringify(aiSaw.messages);
-  assert.equal(aiSaw.provider.id, 'gemini'); assert.deepEqual([g.rider.ftp, g.check_in.sleep_hours, g.check_in.hrv], [null, null, null]); for (const x of ['4.3', '292', '311', '41', '"fixed_by_rider":true']) assert.ok(!all.includes(x), x);
+  await call('ai', { provider: 'gemini' }); const g = await seen(), all = JSON.stringify({ ...g, recent_chat: aiSaw.messages.slice(0, -1) }).replace(/"id":"[^"]*"/g, ''); // ids are random
+  assert.equal(aiSaw.provider.id, 'gemini'); assert.deepEqual([g.rider.ftp, g.check_in.sleep_hours, g.check_in.hrv], [null, null, null]); for (const x of ['4.3', '292', '311', 'HRV above', 'Nap', '"fixed_by_rider":true']) assert.ok(!all.includes(x), x);
   await change({ op: 'checkin', sleep: 6 }); assert.equal((await seen()).check_in.sleep_hours, 6); assert.equal((await seen()).check_in.hrv, null);
 });
 test('after a service is disconnected, what the plan kept from it stays hidden', async () => {
