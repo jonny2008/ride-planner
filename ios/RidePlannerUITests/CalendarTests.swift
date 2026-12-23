@@ -28,7 +28,13 @@ final class CalendarTests: XCTestCase {
         }
         XCTAssertTrue(row.waitForExistence(timeout: 60))
         row.tap()
-        XCTAssertTrue(app.staticTexts["Dentist"].waitForExistence(timeout: 20))
+        // A tap while the tabs are still changing can miss.
+        if !app.buttons["Done"].waitForExistence(timeout: 10) { print("TEST the first tap missed"); row.tap() }
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 10), "The day didn't open")
+        // Commitments can start below the edge of the screen, where rows don't exist until they are scrolled to.
+        let dentist = app.staticTexts["Dentist"]
+        for _ in 0..<4 where !dentist.waitForExistence(timeout: 5) { print("TEST scrolling to the commitments"); app.swipeUp() }
+        XCTAssertTrue(dentist.exists, "On screen: " + app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: ", "))
         XCTAssertTrue(app.staticTexts["19:00 to 20:00"].exists)
     }
 }
