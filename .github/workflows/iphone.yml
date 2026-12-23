@@ -33,14 +33,15 @@ jobs:
           xcrun simctl boot $PHONE && xcrun simctl bootstatus $PHONE -b > /dev/null
           xcrun simctl status_bar $PHONE override --time 09:41 --batteryState charged --batteryLevel 100
           xcrun simctl install $PHONE build/sim/Build/Products/Debug-iphonesimulator/RidePlanner.app
+          xcrun simctl privacy $PHONE grant calendar app.rideplanner.ios
           picture() { # screen, file name
             (xcrun simctl launch --console-pty --terminate-running-process $PHONE app.rideplanner.ios -demo -screen $1 > shots/$2.log 2>&1 &)
             for i in $(seq 60); do grep -q "DEMO ready" shots/$2.log 2> /dev/null && break; sleep 1; done
             sleep 3; xcrun simctl io $PHONE screenshot shots/$2.png > /dev/null 2>&1
           }
-          for S in setup today week day coach rides settings; do picture $S $S; done
+          picture setup warm-up; for S in setup today week day coach chat rides settings; do picture $S $S; done
           xcrun simctl ui $PHONE appearance dark; picture today today-dark; picture week week-dark
-          grep -h DEMO shots/*.log | sort | uniq -c; ! grep -q "DEMO.*FAIL" shots/*.log && grep -q "DEMO keychain ok" shots/today.log
+          grep -h DEMO shots/*.log | sort | uniq -c; ! grep -q "DEMO.*FAIL" shots/*.log && grep -q "DEMO keychain ok" shots/today.log && grep -q "DEMO calendar ok" shots/today.log
       - name: Build for the iPhone, unsigned
         if: success()
         working-directory: ios

@@ -60,7 +60,7 @@ private struct TrendSections: View {
         if let estimate = trends.ftp.estimate, abs(estimate.watts - (trends.ftp.now ?? 0)) >= 3 {
             Section {
                 Text("Your best 20 minutes suggests an FTP of \(estimate.watts) W\(trends.ftp.now.map { ". You have \($0) W set" } ?? "").")
-                Button("Use \(estimate.watts) W") { Task { await model.change(Op("profile", ["ftp": estimate.watts, "power": true])); await model.loadRides() } }
+                Button("Use \(estimate.watts) W") { Task { await model.useEstimate() } }
             }
         }
         if trends.series.count > 6 {

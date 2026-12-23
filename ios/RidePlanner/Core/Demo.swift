@@ -20,6 +20,13 @@ enum Demo {
         model.dismissChanged()
         await check(model)
         model.tab = AppTab(rawValue: screen) ?? .today
+        if screen == "chat" {
+            model.tab = .coach
+            model.show([
+                Message(id: 1, who: "me", text: "I have an exam on Friday, keep Thursday easy"),
+                Message(id: 2, who: "ai", text: "Good luck with it. I’d make Thursday a short recovery spin and mark the exam as draining, so nothing hard lands on Friday.", state: "open", notes: ["Thursday fixed: Recovery spin, 40 min", "Exam marked as draining"], moves: [Move(day: "Thursday", to: "Recovery spin, 40 min"), Move(day: "Saturday", to: "Threshold, 1 h 5 min")]),
+            ])
+        }
         print("DEMO ready")
         fflush(stdout)
     }
@@ -35,6 +42,17 @@ enum Demo {
         print("DEMO one change took", time, model.plan?.check.sleep == 6.5 ? "ok" : "FAIL")
         await model.change(Op("checkin", ["sleep": 7.5]))
         model.dismissChanged()
+        if model.calendarAllowed, screen == "today" {
+            do {
+                let start = Calendar.current.startOfDay(for: .now).addingTimeInterval(86400 + 19 * 3600)
+                try model.calendarForChecks.addForChecks("Dentist", from: start, to: start.addingTimeInterval(3600))
+                await model.comeBack()
+                await model.load(Dates.string(start))
+                let found = model.plan?.days.flatMap(\.events).first { $0.title == "Dentist" }
+                print("DEMO calendar", found?.start == 1140 ? "ok" : "FAIL")
+                await model.load()
+            } catch { print("DEMO calendar FAIL", error) }
+        } else { print("DEMO calendar not checked, access", model.calendarAllowed) }
         print("DEMO rides", model.rides?.rides.count ?? 0, "plan", model.plan?.days.count == 7 ? "ok" : "FAIL")
     }
 }

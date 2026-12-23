@@ -129,6 +129,11 @@ final class AppModel {
         Reminders.schedule(plan.days + (next?.days ?? []))
     }
 
+    #if DEBUG
+    func show(_ messages: [Message]) { plan?.messages = messages; plan?.ai = true }
+    var calendarForChecks: PhoneCalendar { calendar }
+    #endif
+
     // MARK: - The AI
 
     func ask(_ text: String) {
@@ -170,6 +175,12 @@ final class AppModel {
         await afterRides()
     }
     private func afterRides() async { trends = try? await send("GET", "/api/trends"); await load(plan?.monday) }
+
+    /// Asks the planner to use its own FTP estimate, so it knows which service's rides the number came from.
+    func useEstimate() async {
+        await attempt { plan = try await send("POST", "/api/estimate", ["week": plan?.monday ?? ""]) }
+        await loadRides()
+    }
 
     /// Brings in the file made by “Download my data” in the computer version.
     func importPlan(_ file: URL) async -> Bool {

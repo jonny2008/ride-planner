@@ -31,6 +31,7 @@ struct CoachView: View {
                     }
                     .padding(16)
                 }
+                .background(Color(.systemGroupedBackground))
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: model.plan?.messages.count) { withAnimation { scroll.scrollTo("end") } }
                 .onChange(of: model.asking) { withAnimation { scroll.scrollTo("end") } }
@@ -57,7 +58,7 @@ struct CoachView: View {
         Text(text).textSelection(.enabled)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .foregroundStyle(mine ? Color.ink : .primary)
-            .background(mine ? Color.band : Color(.secondarySystemBackground), in: .rect(cornerRadius: 18))
+            .background(mine ? Color.band : Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 18))
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
             .padding(mine ? .leading : .trailing, 40)
     }
@@ -78,7 +79,6 @@ struct CoachView: View {
                 }
             }
         }
-        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.busy) }
     }
 
     private var setUp: some View {
@@ -95,13 +95,13 @@ struct CoachView: View {
         @Bindable var model = model
         return HStack(alignment: .bottom, spacing: 8) {
             TextField("Message", text: $model.draft, axis: .vertical).lineLimit(1...5).focused($typing)
-                .padding(.horizontal, 14).padding(.vertical, 10).background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 22))
+                .padding(.horizontal, 14).padding(.vertical, 10).background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 22))
             if model.asking != nil {
                 Button("Stop", systemImage: "stop.circle.fill") { model.stopAsking() }.labelStyle(.iconOnly).font(.system(size: 34))
             } else {
                 Button("Send", systemImage: "arrow.up.circle.fill") { send(model.draft) }.labelStyle(.iconOnly).font(.system(size: 34)).disabled(model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8).background(.bar)
+        .padding(.horizontal, 12).padding(.vertical, 8).background(Color(.systemGroupedBackground))
     }
 }

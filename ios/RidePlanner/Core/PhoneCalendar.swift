@@ -37,5 +37,13 @@ final class PhoneCalendar: @unchecked Sendable {
             .map { Event(id: $0.calendarItemIdentifier, title: $0.title ?? "", start: $0.startDate.timeIntervalSince1970 * 1000, end: $0.endDate.timeIntervalSince1970 * 1000, allDay: $0.isAllDay, calendar: $0.calendar.title) }
         return (try? JSONEncoder().encode(found)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
     }
+    #if DEBUG
+    /// Puts a made-up event in the simulator's calendar, to check that the plan sees it.
+    func addForChecks(_ title: String, from: Date, to: Date) throws {
+        let event = EKEvent(eventStore: store)
+        event.title = title; event.startDate = from; event.endDate = to; event.calendar = store.defaultCalendarForNewEvents
+        try store.save(event, span: .thisEvent)
+    }
+    #endif
     private func declined(_ event: EKEvent) -> Bool { event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false }
 }

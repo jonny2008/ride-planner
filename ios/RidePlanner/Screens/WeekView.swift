@@ -16,7 +16,7 @@ struct WeekView: View {
                                     if !day.isPast, !day.fixed, day.min > 0 { Button("Rest", systemImage: "bed.double") { Task { await model.change(Op("set_session", ["date": day.date, "kind": "rest"])) } }.tint(.fitness) }
                                 }
                         }
-                    } footer: { Text("Grey is your calendar and red is a hard session, from 06:00 to 22:00.") }
+                    } footer: { Text("From 06:00 to 22:00. Grey is your calendar, red is a hard session and blue is strength.") }
                     Section { NavigationLink { GoalsView() } label: { goalsRow(plan) } }
                 }
             }
