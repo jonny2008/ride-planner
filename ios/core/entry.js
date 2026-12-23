@@ -2,6 +2,7 @@
 import './shims/globals.js';
 import { createApp } from '../../server/app.js';
 import { UserError } from '../../server/errors.js';
+import { bringIn } from '../../server/sessions.js';
 import { SOURCES, source } from '../../server/sources.js';
 import { freshState, openStore } from '../../server/store.js';
 import { forgetCalendar } from './shims/calendar.js';
@@ -30,6 +31,7 @@ app.post('/phone/import', (req, res) => {
   store.save({ ...fresh, ...Object.fromEntries(Object.keys(fresh).map(k => [k, plan[k] ?? fresh[k]])), profile: { ...fresh.profile, ...plan.profile } }, { undoable: store.state().setup });
   let added = 0;
   for (const { id, date, load, by, hard, ...r } of Array.isArray(rides) ? rides : []) if (r.source && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(r.start) && r.min > 0 && store.addRide(r).added) added++;
+  bringIn(store, req.body, SOURCES.filter(s => s.type === 'oauth').map(s => s.id)); // those can't sign in on a phone
   res.json({ added });
 });
 

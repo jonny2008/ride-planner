@@ -60,9 +60,17 @@ function render() {
   $('sum').textContent = `${dur(V.sum.min)} of riding, ${many(V.sum.hard, 'hard session')}, ${many(V.sum.off, 'day')} off.`;
   $('changed').innerHTML = !V.changed ? '' : V.changed.length ? '<b>The plan adjusted</b><br>' + V.changed.map(c => `${c.day}: ${esc(c.from)} is now ${esc(c.to)}`).join('<br>') : 'Saved. The sessions stay the same.';
   $('ics').href = '/api/calendar?week=' + week;
-  drawWeek(); goals(); drawSeason(); log();
+  after(); drawWeek(); goals(); drawSeason(); log();
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
 }
+// After a session: what happened, then how hard it was or what got in the way.
+const DID = { done: 'Did it', changed: 'Changed it', missed: 'Missed it' }, FELT = { easy: 'Too easy', right: 'About right', hard: 'Too hard' }, WHY = { time: 'No time', tired: 'Too tired', unwell: 'Ill or injured', weather: 'Weather', other: 'Something else' };
+function after() {
+  const q = V.question; $('after').hidden = !q || !V.thisWeek; if (!q) return;
+  const when = ['Today', 'Yesterday'][q.ago] ?? show(q.date, { weekday: 'long' }), [f, list] = !q.did ? ['did', DID] : q.did === 'missed' ? ['why', WHY] : ['felt', FELT];
+  $('after').innerHTML = `<h3 tabindex="-1">${{ did: 'How did it go?', why: 'What got in the way?', felt: 'How hard was it?' }[f]}</h3><p>${when}’s plan was: ${esc(q.name.toLowerCase())}, ${dur(q.min)}.</p><div class="row">${Object.entries(list).map(([k, t]) => `<button data-tell="${f}" data-v="${k}">${t}</button>`).join('')}${q.did ? '<button class="bare" data-tell="did">Back</button>' : ''}<button class="bare" data-tell="skip">Skip</button></div><p class="small">Your answer stays on this computer and never goes to the AI. It doesn’t change your plan.</p>`;
+}
+const tell = (date, body) => run(async () => { take(await api('sessions/' + date, { body: { week, ...body } })); if (V.question) $('after').querySelector('h3').focus({ preventScroll: true }); else toast(body.why === 'unwell' ? 'Saved. Don’t train while you’re ill or injured. See a doctor if you’re worried.' : 'Saved.'); });
 const pct = m => (m - 360) / 9.6;
 const block = (a, b, cls, t) => { const l = Math.max(0, pct(a)), r = Math.min(100, pct(b)); return r > l ? `<i class="${cls}" style="left:${l}%;width:${r - l}%" title="${esc(t)}">${cls ? '' : esc(t)}</i>` : ''; };
 function drawWeek() {
@@ -81,7 +89,8 @@ function editor(d) {
 ${d.min ? `<label>Start<br><select id="start" data-act="start"><option value="">Best gap${d.start != null && d.wanted == null ? ', ' + hm(d.start) : ''}</option>${times.map(t => `<option value="${hm(t)}"${d.wanted === t ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>` : ''}
 ${d.min && swaps.length ? `<label>Swap with<br><select id="move" data-act="move"><option value="">Choose a day</option>${swaps.map(x => `<option value="${x.date}">${x.day}</option>`).join('')}</select></label>` : ''}</div>
 <div class="row">${d.min ? `<button id="less" data-act="less"${d.min <= 20 ? ' disabled' : ''}>15 min shorter</button><button id="more" data-act="more"${d.min >= 420 ? ' disabled' : ''}>15 min longer</button><button id="skip" data-act="skip">Rest instead</button>` : ''}${d.locked ? '<button id="free" data-act="free">Let the plan decide</button>' : '<button id="keep" data-act="keep">Keep this fixed</button>'}${d.strength ? '<button id="nostr" data-act="nostr">Move strength elsewhere</button>' : d.noStrength ? '<button id="str" data-act="str">Allow strength here</button>' : ''}${d.segments.length ? `<a class="btn" href="/api/workout/${d.date}">Download for Zwift</a>` : ''}</div>`;
-  return `<div class="edit">${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label><button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
+  const a = d.answer, said = a ? `<div class="row"><span><b>You said</b> ${[DID[a.did], FELT[a.felt] ?? WHY[a.why]].filter(Boolean).join(', ').toLowerCase()}</span>${a.open ? '<button class="bare" data-again>Change answer</button>' : ''}</div>` : '';
+  return `<div class="edit">${tools}${said}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label><button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
 ${later ? `<form id="addev"><label for="evt">Add a commitment<input id="evt" maxlength="80" placeholder="Exam" required></label><label for="eva">From<input id="eva" type="time" value="18:00" required></label><label for="evb">To<input id="evb" type="time" value="19:00" required></label><button>Add</button><label class="tick" style="grid-column:1/-1"><input id="evh" type="checkbox"><span>It will be draining, so keep the riding easy</span></label></form>` : ''}</div>`;
 }
 const PHASE = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
@@ -275,6 +284,8 @@ document.addEventListener('click', e => {
     if (D.act === 'str') change({ op: 'allow_strength', date: d.date });
     if (D.act === 'free') change({ op: 'free_day', date: d.date });
   }
+  else if (D.tell) tell(V.question.date, D.tell === 'skip' ? { skip: true } : { [D.tell]: D.v ?? null });
+  else if ('again' in D) tell(sel, { did: null });
   else if (D.drop) change({ op: 'remove_event', id: D.drop });
   else if ('restore' in D) change({ op: 'restore_events', date: sel });
   else if (D.up) change({ op: 'raise_goal', id: D.up });

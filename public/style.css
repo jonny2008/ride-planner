@@ -30,6 +30,7 @@ fieldset{border:0;margin:0;padding:0}legend,.lab{font-weight:600;padding:0;margi
 .seg{display:flex}.seg label{flex:1 1 auto;position:relative}.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.seg span{padding:0 6px;display:grid;place-items:center;min-height:44px;border:1.5px solid var(--line);margin-left:-1.5px}.seg label:first-child span{border-radius:8px 0 0 8px;margin:0}.seg label:last-child span{border-radius:0 8px 8px 0}.seg input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}.seg input:focus-visible+span{outline:3px solid var(--hard);outline-offset:2px}
 input[type=range]{width:100%;accent-color:var(--ink);height:32px;margin:0}input[type=range].unset{opacity:.45}
 .main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:40px 48px}#sum{margin:6px 0}
+#after{display:grid;gap:10px;margin-bottom:32px}#after h3:focus{outline:none}
 #changed{margin:12px 0;padding:12px 14px;background:var(--pale);border-radius:8px}#changed:empty{display:none}
 .axis{display:flex;justify-content:space-between;margin-left:272px;padding-right:12px}
 .day{border-top:1.5px solid var(--line)}.day:last-child{border-bottom:1.5px solid var(--line);margin-bottom:10px}.day.over,.day.sel{background:var(--pale)}

@@ -19,6 +19,8 @@ The releases are in this private repository, so the app needs a key that can rea
 
 It is in `%APPDATA%\ride-planner` (`~/.ride-planner` on Mac and Linux), apart from the app, so updating or uninstalling leaves it alone. Keys for the connected services are stored there unencrypted.
 
+After a planned session the app asks how it went: whether you did it, and how hard it was or what got in the way. The answers stay in that folder, with the plan for that day. Your answers never go to an AI and don't change your plan. **Download my data** includes them.
+
 ## Connect your accounts
 
 All of these are in **Settings**, and all are optional.
@@ -75,7 +77,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 |---|---|
 | `shared/engine.js` | Planning rules, with no page or network code |
 | `shared/science.js` | What the Science page says about each rule, with its sources. Change it together with the rule |
-| `server/` | Local server and storage. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
+| `server/` | Local server and storage. `sessions.js` keeps what was planned and how the rider says it went. `sources.js` lists the connected services and their AI rules, with one file for each. `folders.js` and `tracks.js` read ride files, `calendar.js` and `weather.js` read those two, `providers.js` lists the AI services, `chat-api.js` and `coach.js` talk to them |
 | `public/` | The page |
 | `electron/` | The Windows app: its window, the process the server runs in, and updates |
 | `scripts/windows-check.mjs` | Installs, opens, updates and removes the app on a GitHub Windows machine |

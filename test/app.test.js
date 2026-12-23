@@ -14,6 +14,7 @@ import { eventsFor } from '../server/calendar.js';
 import { readActivities, readHrv, readSleep } from '../server/garmin.js';
 import { icsFor, zwoFor } from '../server/files.js';
 import { best20, estimateFtp, fitness, loadSummary, normalizedPower, rideFromFit, readFit, readRideFile, withLoad } from '../server/rides.js';
+import { bringIn, dropPlans } from '../server/sessions.js';
 import { start } from '../server/start.js';
 import { freshState, openStore } from '../server/store.js';
 import { readForecast } from '../server/weather.js';
@@ -460,4 +461,38 @@ test('the longest recent ride counts bike rides from the last 30 days, and only 
 });
 test('the Science page has its entries', async () => {
   const r = await call('science'); assert.ok(r.topics.length > 10 && r.levels.ours && r.checked);
+});
+
+test('how a session went: asked once, kept from the AI, and in the download', async () => {
+  const s = openStore(':memory:'); let time = new Date(2027, 0, 19, 7, 30), saw;
+  const srv = await new Promise(ok => { const x = createApp(s, { clock: () => time, weather: async () => null, background: false, ask: async o => { saw = o; return { reply: 'Fine.', changes: [] }; } }).listen(0, '127.0.0.1', () => ok(x)); });
+  srv.unref();
+  const go = async (path, body, method = body ? 'POST' : 'GET') => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/${path}`, { method, headers: { 'x-ride-planner': '1', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  await go('change', { changes: [{ op: 'profile', ftp: 250 }, { op: 'add_goal', type: 'hours', target: 7 }, { op: 'finish_setup' }, { op: 'set_session', date: '2027-01-19', kind: 'threshold', minutes: 65, start: '17:00' }] });
+  let v = await go('view'); assert.equal(v.question, null); // not before the session
+  v = await go('change', { changes: [{ op: 'set_session', date: '2027-01-19', kind: 'recovery', minutes: 40, start: '17:00' }] });
+  const kept = s.getDoc('planned')['2027-01-19']; assert.deepEqual([kept.kind, kept.min, kept.start, kept.first.kind], ['recovery', 40, 1020, 'threshold']);
+  time = new Date(2027, 0, 19, 18, 0); v = await go('view'); assert.deepEqual(v.question, { date: '2027-01-19', ago: 0, kind: 'recovery', name: 'Recovery spin', min: 40, did: null });
+  assert.equal((await go('sessions/2027-01-19', { felt: 'hard' })).status, 400); assert.equal((await go('sessions/2027-01-01', { did: 'done' })).status, 404); assert.equal((await go('sessions/nope', { did: 'done' })).status, 400);
+  v = await go('sessions/2027-01-19', { did: 'missed' }); assert.equal(v.question.did, 'missed'); assert.equal((await go('sessions/2027-01-19', { felt: 'hard' })).status, 400);
+  v = await go('sessions/2027-01-19', { did: null }); assert.equal(v.question.did, null);
+  await go('sessions/2027-01-19', { did: 'done' }); v = await go('sessions/2027-01-19', { felt: 'hard' });
+  assert.equal(v.question, null); assert.deepEqual(v.days[1].answer, { did: 'done', felt: 'hard', why: null, open: true });
+  await go('chat', { text: 'hello' }); assert.ok(!/answer|"felt":"hard"|question/.test(JSON.stringify(saw.messages)));
+  const file = await go('export'); assert.equal(file.answers['2027-01-19'].felt, 'hard'); assert.equal(file.answers['2027-01-19'].plan.first.kind, 'threshold'); assert.ok(file.planned['2027-01-19']);
+  // Another device brings the file in, keeps its own answers and ignores nonsense.
+  const other = openStore(':memory:'); other.setDoc('answers', { '2027-01-18': { did: 'done' } });
+  bringIn(other, { answers: { ...file.answers, '2027-01-18': { did: 'missed' }, x: { did: 'done' }, '2027-01-17': { did: 'evil' } }, planned: { '2027-01-16': { kind: 'toString', min: 9 } } });
+  assert.deepEqual([Object.keys(other.getDoc('answers')).sort(), other.getDoc('answers')['2027-01-18'].did, other.getDoc('planned')], [['2027-01-18', '2027-01-19'], 'done', {}]); other.close();
+  // Disconnecting a service forgets plans built on its data, not what the rider said.
+  s.setDoc('answers', { '2027-01-01': { did: 'done', felt: 'right', plan: { kind: 'long', min: 90, first: { from: [{ source: 'garmin' }] } } }, '2027-01-02': { closed: true, plan: { from: [{ source: 'garmin' }] } }, '2027-01-03': { did: 'missed', plan: { from: [{ source: 'polar' }] } } });
+  dropPlans(s, 'garmin'); assert.deepEqual(s.getDoc('answers'), { '2027-01-01': { did: 'done', felt: 'right' }, '2027-01-03': { did: 'missed', plan: { from: [{ source: 'polar' }] } } });
+  // WHOOP plans go after their 60 days from both places, and a phone that can't connect it never takes them in.
+  const w = { kind: 'long', min: 90, from: [{ source: 'whoop' }] }, set = x => { x.setDoc('planned', { '2026-10-01': w, '2027-01-18': w }); x.setDoc('answers', { '2026-10-01': { did: 'done', plan: w } }); };
+  set(s); dropPlans(s, 'whoop', '2026-11-20'); assert.deepEqual([Object.keys(s.getDoc('planned')), s.getDoc('answers')['2026-10-01']], [['2027-01-18'], { did: 'done' }]);
+  const phone = openStore(':memory:'); bringIn(phone, { planned: { '2027-01-18': w }, answers: { '2027-01-18': { did: 'done', plan: w } } }, ['whoop']); assert.deepEqual([phone.getDoc('planned'), phone.getDoc('answers')], [{}, { '2027-01-18': { did: 'done' } }]); phone.close();
+  s.setDoc('planned', { '2027-01-19': kept });
+  // A session is asked about for three days, then left alone.
+  s.setDoc('answers', {}); time = new Date(2027, 0, 22, 6, 0); assert.equal((await go('view')).question.ago, 3); time = new Date(2027, 0, 23, 6, 0); s.setDoc('planned', { '2027-01-19': kept }); assert.equal((await go('view')).question, null);
+  srv.closeAllConnections(); srv.close(); s.close();
 });
