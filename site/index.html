@@ -2,52 +2,55 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<title>Ride Planner: a cycling plan that fits your week</title>
-<meta name="claude:search" content="Marketing website for Ride Planner, a cycling training app that plans rides around a rider's calendar, sleep and the weather. Visitors change a sample week on a pink week board and watch the rides move, try the morning check-in, and read about events, the optional AI, data and common questions.">
-<meta name="description" content="Ride Planner plans your cycling around your calendar, your sleep and the weather, and rearranges the week when something comes up. In private testing.">
+<title>%NAME%: a cycling plan that fits your week</title>
+<meta name="claude:search" content="Marketing website for %NAME%, a cycling training app that plans rides around a rider's calendar, sleep and the weather. Visitors change a sample week and watch the rides move, see which of calendar, sleep, legs and weather decided today, and read about events, the optional AI, data and common questions. White and deep green, with large serif headings.">
+<meta name="description" content="%NAME% plans your cycling around your calendar, your sleep and the weather, and rearranges the week when something comes up. In private testing.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f8a8c6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#58193b" media="(prefers-color-scheme: dark)">
-<meta property="og:title" content="Ride Planner">
+<meta name="theme-color" content="#fbfcfb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1614" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="%NAME%">
 <meta property="og:description" content="A cycling plan that moves when your week does.">
 <meta property="og:type" content="website">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preload" href="fonts/sofia-sans-condensed.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the page</a>
 
-<header class="top field pink">
-  <a class="brand" href="#main"><img src="icon.svg" alt="" width="36" height="36">Ride Planner</a>
-  <nav aria-label="Main"><a href="#morning">Mornings</a><a href="#event">Events</a><a href="#ai">The AI</a><a href="#data">Your data</a><a href="#questions">Questions</a></nav>
+<header class="top field">
+  <a class="brand" href="#main">%NAME%</a>
+  <nav aria-label="Main"><a href="#morning">Today</a><a href="#event">Events</a><a href="#ai">The AI</a><a href="#data">Your data</a><a href="#questions">Questions</a></nav>
 </header>
 
 <main id="main">
-  <section class="hero field pink">
-    <h1>A cycling plan that moves when your week does</h1>
-    <p class="lead">Ride Planner looks at your calendar, your sleep and the weather, then finds the right ride for each day and a gap to do it in. When something comes up, it rearranges the rest.</p>
-
-    <div class="try" id="week">
-      <h2>Change this week</h2>
-      <div class="chips" id="twists"></div>
-      <button class="plain" id="reset" type="button" hidden>Start again</button>
+  <section class="hero field">
+    <div class="intro">
+      <h1>A cycling plan that moves when your week does</h1>
+      <p class="lead">%NAME% looks at your calendar, your sleep and the weather, then finds the right ride for each day and a gap to do it in.</p>
+      <div class="try" id="week">
+        <h2>Change this week</h2>
+        <div class="chips" id="twists"></div>
+        <button class="plain" id="reset" type="button" hidden>Start again</button>
+      </div>
+      <noscript><p>The sample week needs JavaScript. The rest of this page works without it.</p></noscript>
     </div>
-    <div class="board" id="board">
-      <div class="axis" aria-hidden="true"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>
-      <ol id="days"></ol>
-      <div id="rides" aria-hidden="true"></div>
+    <div>
+      <div class="board" id="board">
+        <div class="axis" aria-hidden="true"><span>06:00</span><span>10:00</span><span>14:00</span><span>18:00</span><span>22:00</span></div>
+        <ol id="days"></ol>
+        <div id="rides" aria-hidden="true"></div>
+      </div>
+      <p id="moved" role="status"></p>
+      <p class="note">Strong green is hard, soft green is easier, grey is the calendar. Press any empty part of a day to say you’re busy. This is a made-up rider, planned in your browser by the same rules as the app.</p>
     </div>
-    <p id="moved" role="status"></p>
-    <p class="note">Red is a hard session, dark is an easier one. Press any empty part of a day to say you’re busy. This is a made-up rider, planned in your browser by the same rules as the app.</p>
-    <noscript><p>The sample week needs JavaScript. The rest of this page works without it.</p></noscript>
   </section>
 
-  <section class="field" id="morning">
-    <div class="split morning">
+  <section class="field band" id="morning">
+    <div class="split">
       <div>
-        <h2>Slept badly? Today gets easier.</h2>
-        <p>Each morning, say how you slept and how your legs feel. If you’re worn out, the hard session waits for a better day. Every ride comes with the reasons it was picked.</p>
+        <h2 id="call">See what decided today</h2>
+        <p id="because">Every ride comes with its reasons.</p>
         <form id="checkin">
           <label for="sleep">Sleep last night: <output id="slept" for="sleep"></output></label>
           <input id="sleep" type="range" min="3" max="10" step="0.1">
@@ -58,44 +61,40 @@
           </div></fieldset>
         </form>
       </div>
-      <div class="today" id="today">
-        <p id="call"></p>
-        <h3 id="session"></h3>
-        <p id="target"></p>
+      <div>
+        <div class="links"><dl id="why"></dl><svg id="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="end"><h3 id="session"></h3><p id="when"></p></div></div>
         <div id="shape" role="img"></div>
-        <dl id="why"></dl>
+        <p id="target"></p>
       </div>
     </div>
   </section>
 
   <section class="field pale" id="event">
     <h2>Got a date to train for?</h2>
-    <p class="lead">Add your event and Ride Planner works back from the day. Steady riding comes first, then harder sessions, then sharper ones. The last two weeks cut the hours by about half. About every fourth week is lighter, so tiredness can clear.</p>
+    <p class="lead">Add your event and %NAME% works back from the day. Steady riding comes first, then harder sessions, then sharper ones. The last two weeks cut the hours by about half. About every fourth week is lighter, so tiredness can clear.</p>
     <ol id="season" aria-label="Riding hours a week in the 16 weeks to a sample event"></ol>
-    <p class="note">Hours a week for a sample rider who has about 7 to spare. The last week has the event on top. Fainter bars are easier weeks. No event? Train to get stronger, ride further or just ride regularly.</p>
+    <p class="note">Hours a week for a sample rider who has about 7 to spare. The last week has the event on top. Outlined bars are easier weeks. No event? Train to get stronger, ride further or just ride regularly.</p>
   </section>
 
   <section class="field" id="ai">
     <div class="split ai">
-      <picture><source srcset="img/chat-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/chat.webp" width="441" height="492" loading="lazy" alt="Example chat. The rider says: I’ve got an exam on Friday morning and I’ll be wiped out after it. The AI suggests adding the exam and lists what would move: sweet spot on Wednesday, rest on Thursday, an easy hour on Friday. Below are two buttons, Apply and No thanks."></picture>
+      <figure class="chat">
+        <figcaption>Example conversation, written for this page</figcaption>
+        <p class="me">I’ve got an exam on Friday morning and I’ll be wiped out after it.</p>
+        <p>Good luck with it. I’d add the exam and mark it as draining, so Friday stays easy and the hard session happens before it.</p>
+        <div class="offer"><b>What would move</b><ul><li>Wednesday: Sweet spot, 1 h 5 min</li><li>Thursday: Rest day</li><li>Friday: Endurance ride, 1 h</li></ul><p class="answers" aria-hidden="true"><span>Apply</span><span>No thanks</span></p></div>
+      </figure>
       <div>
         <h2>Talk it through. You press Apply.</h2>
         <p>Tell the AI what’s going on in your own words. It suggests changes and shows which rides would move. Your plan stays as it is until you agree.</p>
         <p>The AI is optional. Fixed training rules build your week, so everything else works without it. If you want the chat, you pick the AI company and use your own key with them.</p>
-        <p class="note">Example conversation, written for this page.</p>
       </div>
     </div>
   </section>
 
   <section class="field pale apps" id="apps">
     <h2>On your computer and on your phone</h2>
-    <p class="lead">Plan the week at your desk, check today’s ride by the front door. A Windows app and an iPhone app are both in testing.</p>
-    <div class="screens">
-      <picture class="desk"><source srcset="img/windows-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/windows.webp" width="1280" height="900" loading="lazy" alt="The Windows app on a Monday: threshold, 1 hour 5 minutes at 13:30, with the shape of the session, the reasons for it and the morning check-in."></picture>
-      <picture class="phone"><source srcset="img/phone-today-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/phone-today.webp" width="320" height="696" loading="lazy" alt="The iPhone app’s Today screen: climbing repeats, 1 hour 15 minutes at 13:30, and a recovery score of 82."></picture>
-      <picture class="phone"><source srcset="img/phone-week-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/phone-week.webp" width="320" height="696" loading="lazy" alt="The iPhone app’s Week screen: seven days with commitments in grey and rides in red and black."></picture>
-    </div>
-    <p class="note">Screens from test versions, filled with made-up data. Each app keeps its own plan for now.</p>
+    <p class="lead">Plan the week at your desk, check today’s ride by the front door. A Windows app and an iPhone app are both in testing. Each app keeps its own plan for now.</p>
   </section>
 
   <section class="field" id="data">
@@ -111,7 +110,7 @@
         </dl></div>
       <div><h3>Where it goes</h3>
         <dl>
-          <dt>No account</dt><dd>Ride Planner has nothing to sign up for. Your plan, rides and check-ins are saved on your own device. The optional AI needs a key from the company you pick.</dd>
+          <dt>No account</dt><dd>%NAME% has nothing to sign up for. Your plan, rides and check-ins are saved on your own device. The optional AI needs a key from the company you pick.</dd>
           <dt>Weather</dt><dd>If you look up a town, your search and the town’s location go to Open-Meteo to get the forecast.</dd>
           <dt>AI, only if you use it</dt><dd>Each message goes to the AI company you picked, with your plan, goals, riding details, calendar titles, check-in, recovery, training load, rides and recent chat. Some free options may train on it or pass it on. Settings says what each one does.</dd>
           <dt>Updates</dt><dd>The Windows app checks GitHub for new versions.</dd>
@@ -124,7 +123,7 @@
     <div class="split ask">
       <h2>Questions</h2>
       <div>
-        <details><summary>Can I get it now?</summary><p>Not yet. Ride Planner is in private testing, and there’s no public download or waiting list.</p></details>
+        <details><summary>Can I get it now?</summary><p>Not yet. %NAME% is in private testing, and there’s no public download or waiting list.</p></details>
         <details><summary>What will it cost?</summary><p>That hasn’t been decided.</p></details>
         <details><summary>Do I need a power meter?</summary><p>No. Without one, sessions use effort out of 10. With one, you get targets in watts.</p></details>
         <details><summary>Does it work with my Garmin?</summary><p>We can’t promise a direct connection. Offering one to other riders needs Garmin’s approval, which we don’t have. Ride files saved from a Garmin bike computer can be added by hand.</p></details>
@@ -137,11 +136,11 @@
   </section>
 </main>
 
-<footer class="field pink">
+<footer class="field band">
   <h2>Not open yet. You can still play with the week.</h2>
-  <p>Ride Planner is in private testing.</p>
+  <p>%NAME% is in private testing.</p>
   <a class="btn" href="#week">Change the sample week</a>
-  <p class="note legal">This page sets no cookies and has no tracking. Garmin, Strava, Outlook, Google, Apple, iPhone and Windows are trademarks of their owners, who haven’t endorsed Ride Planner.</p>
+  <p class="note legal">This page sets no cookies and has no tracking. Garmin, Strava, Outlook, Google, Apple, iPhone and Windows are trademarks of their owners, who haven’t endorsed %NAME%.</p>
 </footer>
 <script type="module" src="site.js"></script>
 </body>

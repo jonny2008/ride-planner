@@ -2,6 +2,7 @@ import * as E from './engine.js';
 import { FROM, PARTS, TO, TWISTS, commitments, fresh, gaps, planFor, seasonFor } from './sample.js';
 
 const $ = id => document.getElementById(id), SPAN = TO - FROM, pc = m => (m - FROM) / SPAN * 100 + '%', wide = m => m / SPAN * 100 + '%';
+const put = (e, start, min) => { e.style.setProperty('--at', pc(start)); e.style.setProperty('--long', wide(min)); }; // the style sheet lays days out as columns, or as rows on a phone
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 let state = fresh(), last = null, touched = false, cursor = [0, 0];
 
@@ -9,7 +10,7 @@ const rows = E.DAYS.map((day, i) => {
   const name = make('b'), when = make('small'), track = make('div', { className: 'track' });
   const slots = PARTS.map(([part, a, b], n) => {
     const s = make('button', { type: 'button', ariaLabel: `Busy on ${day} ${part}` });
-    s.style.left = pc(a); s.style.width = wide(b - a);
+    put(s, a, b - a);
     s.dataset.at = `${i}-${n}`;
     return s;
   });
@@ -30,9 +31,10 @@ function drawRides(days) {
     const key = d.kind + (count[d.kind] = (count[d.kind] ?? 0) + 1);
     let bar = bars.get(key);
     const isNew = !bar || bar.classList.contains('off');
-    if (!bar) { bar = make('i'); bars.set(key, bar); $('rides').append(bar); }
+    if (!bar) { bar = make('i', {}, make('b'), make('span')); bars.set(key, bar); $('rides').append(bar); }
     if (isNew) { bar.style.transition = 'none'; bar.className = 'off'; }
-    bar.style.setProperty('--i', d.i); bar.style.left = pc(d.start); bar.style.width = wide(d.min);
+    bar.style.setProperty('--i', d.i); put(bar, d.start, d.min);
+    bar.firstChild.textContent = E.KINDS[d.kind].name.replace('Endurance ride', 'Endurance'); bar.lastChild.textContent = E.hm(d.start);
     if (isNew) { bar.offsetWidth; bar.style.transition = ''; }
     bar.className = E.KINDS[d.kind].hard ? 'hard' : '';
     seen.add(key);
@@ -40,17 +42,29 @@ function drawRides(days) {
   for (const [key, bar] of bars) if (!seen.has(key)) bar.classList.add('off');
 }
 
+// Each input is joined to today's session. A thick line means that input changed it.
+function drawLinks(links) {
+  const old = $('lines').children, y = i => (i + .5) / links.length * 100;
+  if (old.length !== links.length) $('lines').replaceChildren(...links.map(() => document.createElementNS($('lines').namespaceURI, 'path')));
+  const some = links.some(l => l.turned);
+  links.forEach((l, i) => { old[i].setAttribute('d', `M0 ${y(i)}C55 ${y(i)} 45 50 100 50`); old[i].setAttribute('class', l.turned ? 'turned' : some ? 'faint' : ''); });
+  $('why').replaceChildren(...links.map(l => make('div', { className: l.turned ? 'turned' : some ? 'faint' : '' }, make('dt', { textContent: l.name }), make('dd', { textContent: l.text }))));
+}
+const list = a => a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`;
+
 function drawToday(week, plan) {
-  const d = plan.days[0], v = E.verdict(week, plan), shape = E.segments(d.kind, d.min);
+  const d = plan.days[0], shape = E.segments(d.kind, d.min), links = E.links(week, plan), turned = links.filter(l => l.turned).map(l => l.name.toLowerCase()), kind = E.KINDS[d.kind].hard ? 'hard' : d.min ? 'easier' : 'rest';
   $('slept').textContent = `${state.sleep.toFixed(1)} hours`; $('sleep').value = state.sleep;
   $('sleep').setAttribute('aria-valuetext', `${state.sleep.toFixed(1)} hours`);
   document.querySelector(`[name=legs][value=${state.legs}]`).checked = true;
-  $('call').textContent = `${v.title}. ${v.text}`;
-  $('session').textContent = E.label(d);
+  $('call').textContent = `Why Monday is ${{ hard: 'a hard', easier: 'an easier', rest: 'a rest' }[kind]} day`;
+  $('because').textContent = turned.length ? `The thick ${turned.length > 1 ? 'lines show' : 'line shows'} what changed today: ${list(turned)}. Take ${turned.length > 1 ? 'them' : 'it'} away and Monday’s session would be different.` : kind === 'hard' ? 'Nothing stands in the way of a hard session. Move the slider or pick heavy legs, and watch which line takes over.' : 'Nothing here ruled out more. This is simply how the week fits together best.';
+  drawLinks(links);
+  $('session').textContent = E.KINDS[d.kind].name;
+  $('when').textContent = d.min ? `${E.hm(d.start)}, ${E.dur(d.min).replaceAll(' ', '\u00a0')}` : 'No riding';
   $('target').textContent = E.target(week.profile, d.kind, d.min) + '.';
-  $('shape').replaceChildren(...(shape.length ? shape.map(([min, power]) => { const b = make('i', { className: power > 80 ? 'hard' : '' }); b.style.flex = min; b.style.height = power / 1.2 + '%'; return b; }) : [make('span', { textContent: 'Nothing to ride today' })]));
+  $('shape').replaceChildren(...shape.map(([min, power]) => { const b = make('i', { className: power > 80 ? 'hard' : '' }); b.style.flex = min; b.style.height = power / 1.2 + '%'; return b; }));
   $('shape').setAttribute('aria-label', shape.length ? `Shape of the session: ${shape.map(([m, p]) => `${m} minutes ${p > 80 ? 'hard' : 'easy'}`).join(', ')}` : 'Nothing to ride today');
-  $('why').replaceChildren(...E.reasons(week, plan, 0).map(([a, b]) => make('div', {}, make('dt', { textContent: a }), make('dd', { textContent: b }))));
 }
 
 function draw() {
@@ -59,11 +73,11 @@ function draw() {
     const r = rows[i], own = commitments(state, i);
     r.name.textContent = E.KINDS[d.kind].name;
     r.when.textContent = [d.min ? `${E.dur(d.min)} at ${E.hm(d.start)}` : 'No riding', week.days[i].rain && 'rain'].filter(Boolean).join(', ');
-    r.li.className = changes.some(c => c.day === E.DAYS[i]) ? 'new' : '';
+    r.li.className = changes.some(c => c.day === E.DAYS[i]) ? 'new' : ''; r.li.classList.toggle('wet', week.days[i].rain);
     r.track.querySelectorAll('span').forEach(s => s.remove());
     for (const e of week.days[i].events) {
       const s = make('span', { textContent: e.title, className: own.includes(e) && !e.draining ? '' : 'set' });
-      s.style.left = pc(e.start); s.style.width = wide(e.end - e.start);
+      put(s, e.start, e.end - e.start);
       r.track.append(s);
     }
     r.slots.forEach((s, n) => {
