@@ -122,6 +122,14 @@ legend{padding:0 0 8px}
 #season span{height:1.5em;white-space:nowrap}
 #season li:last-child span{justify-self:end}
 
+/* Pictures of the apps */
+.screens{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px;margin-top:40px}
+.screens figure:first-child{grid-column:1/-1}
+.screens img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:14px}
+.screens figcaption{margin-top:10px;font-size:var(--small);color:var(--mute)}
+#ai{margin-top:72px;row-gap:16px}
+#ai p{margin-top:0}
+
 /* Science, data and questions */
 .rules{margin-top:32px;border-top:1.5px solid var(--ink)}
 .rules div{display:grid;gap:4px clamp(24px,5vw,72px);padding:20px 0;border-bottom:1px solid var(--line)}
@@ -149,6 +157,8 @@ footer .legal{margin:56px 0 0;max-width:78ch}
   #morning .split{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
   .pair{align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
   .ask{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+  .screens{grid-template-columns:1.684fr .46fr .46fr;gap:28px}
+  .screens figure:first-child{grid-column:auto}
   .rules div{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
   .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

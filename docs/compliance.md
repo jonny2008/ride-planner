@@ -21,6 +21,7 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 | 17 | The iPhone privacy manifest says no data is collected. Whether an AI reached with the rider's own key counts isn't settled | `ios/RidePlanner/Resources/PrivacyInfo.xcprivacy` | App Store |
 | 18 | `server/fit.js` writes .fit files from Garmin's public description of the format, without its software kit. Its [licence](https://developer.garmin.com/fit/download) was read only in part, and whether it covers our own writer isn't settled | `server/fit.js` | Public or paid release |
 | 19 | WHOOP's terms limit passing on its data or anything made from it without the owner's say. They don't mention a rider exporting their own plan, which WHOOP may have shaped | Session downloads | WHOOP users other than Johnny |
+| 20 | The iPhone pictures on the website show no phone signal, and [Apple's marketing rules](https://developer.apple.com/app-store/marketing/guidelines/) ask for a full status bar. Whether an app outside the App Store may show plain screens without Apple's device frames isn't settled, and the footer lacks Apple's own trademark wording | `site/img/`, `site/index.html` | Website going online |
 
 ## What changes with the audience
 
