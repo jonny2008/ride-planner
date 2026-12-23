@@ -10,12 +10,15 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 |---|---|---|---|
 | 4 | Calendar titles and the check-in (sleep, HRV, legs) always go with a chat message, including to free services that may train on them. Titles can hold health details and other people's names. There is no switch | `server/coach.js` `slim`, `buildMessages` | Testers |
 | 7 | "Delete everything" doesn't end the rider's registration with Polar. Disconnecting does | `server/app.js` `/api/wipe` | Polar users other than Johnny |
-| 8 | Rides and charts built from Garmin data don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js` | Garmin users other than Johnny |
+| 8 | Rides and charts built from Garmin data don't always name Garmin, which its brand guidelines ask for beside the data | `public/app.js`, iPhone charts in `RidesView.swift` | Garmin users other than Johnny |
 | 9 | No privacy note, and no warning to stop when unwell outside the AI's own instructions | App and tester guide | Testers |
 | 10 | No list of licences for the bundled packages. All 86 in 0.3.0 were permissive. 0.4.0 has 100, plus Electron and Chromium, and the new ones are unchecked, but most ask for their notice to travel with the app | Installer | Testers |
-| 12 | The apps' own list of what a chat message sends leaves out riding details, recovery and training load. The website lists them | Settings, iPhone `CoachView.swift` | Testers |
+| 12 | The Windows app's own list of what a chat message sends leaves out riding details, recovery and training load. The website lists them | Windows Settings | Testers |
 | 13 | The website says it has no cookies or tracking. That is true of its own files, but a host can add cookies or visitor logs | `site/index.html` | Website going online |
-| 14 | An FTP estimate accepted, or a day fixed, in 0.3.0 from a service that was disconnected before updating to 0.4.0 left no trace of its source, so an AI can see it. Typing the FTP again and freeing the day clears it | `server/app.js`, first start of 0.4.0 | Nobody but Johnny used 0.3.0 |
+| 14 | An FTP estimate accepted, or a day fixed, in 0.3.0 from a service that was disconnected before updating to 0.4.0 left no trace of its source, so an AI can see it. Typing the FTP again and freeing the day clears it. The same goes for a 0.3.0 file with no service rides brought into the iPhone app: its FTP and goals count as typed | `server/app.js`, first start of 0.4.0, `ios/core/entry.js` | Nobody but Johnny used 0.3.0 |
+| 15 | A chat answer that arrives after "Delete everything" is saved in the emptied database. The iPhone app stops the chat first, so this is the Windows app only | `server/app.js` `/api/chat`, `/api/wipe` | Testers |
+| 16 | The iPhone app has no way to export its data, and calendar titles are on for every calendar by default | `ios/RidePlanner/Screens/SettingsView.swift`, `Core/PhoneCalendar.swift` | Testers |
+| 17 | The iPhone privacy manifest says no data is collected. Whether an AI reached with the rider's own key counts isn't settled | `ios/RidePlanner/Resources/PrivacyInfo.xcprivacy` | App Store |
 
 ## What changes with the audience
 

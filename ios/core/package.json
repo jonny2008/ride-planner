@@ -1,0 +1,15 @@
+{
+  "name": "ride-planner-ios-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Packs the Ride Planner server code into one script that runs inside the iPhone app.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node check.mjs"
+  },
+  "devDependencies": {
+    "buffer": "^6.0.3",
+    "esbuild": "^0.27.0"
+  }
+}
