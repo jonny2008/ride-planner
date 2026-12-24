@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="session.css">
 </head>
-<body data-view="setup">
+<body data-view="setup" data-testers="%TESTERS%" data-phone="%SYNC%">
 <nav class="band" aria-label="Main">
   <b><img src="icon.svg" alt="" width="28" height="28"><span>%LOGO%</span></b>
   <div class="row" id="tabs"><a href="#plan">Plan</a><a href="#rides">Rides</a><a href="#trends">Trends</a><a href="#science">Science</a><a href="#settings">Settings</a></div>
@@ -25,17 +25,29 @@
   <form id="setup" class="stack">
     <fieldset><legend>What are you riding for?</legend>
       <div class="cards">
-        <label><input type="radio" name="aim" value="ftp" checked><span><b>Get stronger</b>Raise my FTP</span></label>
+        <label><input type="radio" name="aim" value="ftp" checked><span><b>Get stronger</b>Ride harder for longer</span></label>
         <label><input type="radio" name="aim" value="event"><span><b>An event</b>A race, sportive or tour</span></label>
         <label><input type="radio" name="aim" value="long"><span><b>Go further</b>Build up to longer rides</span></label>
         <label><input type="radio" name="aim" value="hours"><span><b>Ride regularly</b>Keep a steady habit</span></label>
       </div></fieldset>
-    <div class="row top" id="s-event" hidden><label>Event name<input id="s-ename" maxlength="80"></label><label>Date<input id="s-edate" type="date"></label></div>
-    <div class="row top"><label>Hours you can ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label><label>Your town, for the weather<input id="s-town" maxlength="80" placeholder="Optional" autocomplete="off"><small>Sent to Open-Meteo for the forecast.</small></label></div>
+    <div class="row top" id="s-event" hidden><label>Event name<input id="s-ename" maxlength="80"></label><label>Date<input id="s-edate" type="date"></label><label>Starts at<input id="s-estart" type="time" value="09:00"></label><label>How long, in hours<input id="s-elong" type="number" min=".5" max="12" step=".25" value="4"><small>A rough guess is fine.</small></label></div>
+    <fieldset><legend>How much do you ride now?</legend>
+      <div class="cards">
+        <label><input type="radio" name="level" value="new" required><span><b>Not at the moment</b>I’m new to it or coming back</span></label>
+        <label><input type="radio" name="level" value="some"><span><b>A little</b>An hour or two a week</span></label>
+        <label><input type="radio" name="level" value="often"><span><b>Regularly</b>Three to five hours a week</span></label>
+        <label><input type="radio" name="level" value="lots"><span><b>A lot</b>Six hours a week or more</span></label>
+      </div></fieldset>
+    <div class="row top"><label>Hours you’d like to ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required><small>The plan builds up to this.</small></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label><label>Your town, for the weather<input id="s-town" maxlength="80" placeholder="Optional" autocomplete="off"><small>Sent to Open-Meteo for the forecast.</small></label></div>
+    <fieldset><legend>When are you busy every week?</legend>
+      <p class="small">Work or lectures, for example. Tick the days and rides go around them. You can add more, or link your calendar, afterwards.</p>
+      <div class="days" id="s-days"></div>
+      <div class="row"><label for="s-from">From</label><input id="s-from" type="time" value="09:00"><label for="s-to">to</label><input id="s-to" type="time" value="17:00"></div></fieldset>
     <div><label class="tick"><input id="s-power" type="checkbox">I have a power meter or smart trainer that shows watts</label><label class="tick"><input id="s-trainer" type="checkbox">I can ride indoors</label></div>
-    <label id="s-ftpbox">FTP in watts<input id="s-ftp" type="number" min="80" max="500" inputmode="numeric"><small>Leave it empty if you don’t know. Sessions will use effort out of 10.</small></label>
+    <label id="s-ftpbox" hidden>FTP in watts<input id="s-ftp" type="number" min="80" max="500" inputmode="numeric"><small>Leave it empty if you don’t know. Sessions will use effort out of 10.</small></label>
     <label>Highest heart rate you’ve seen<input id="s-hr" type="number" min="120" max="230" inputmode="numeric"><small>Only if you wear a heart rate monitor. Leave it empty if you don’t know.</small></label>
     <button class="go">Make my week</button>
+    <p>Used LegRoom before? <label class="btn" for="restore-first">Restore from a download</label><input id="restore-first" type="file" accept=".json,application/json" class="off"></p>
   </form>
 </main>
 
@@ -52,6 +64,7 @@
       <p id="readytext" class="small"></p>
       <div><label class="lab" for="sleep">Sleep: <span id="sleepv"></span></label><input id="sleep" type="range" min="3" max="11" step=".1"></div>
       <div id="segs"></div>
+      <button id="hrv-ask" class="bare small"></button>
       <p id="loadtext" class="small"></p>
     </section></div>
   </header>
@@ -59,18 +72,29 @@
     <section aria-label="Week">
       <div class="row gap"><h2 id="weekname"></h2><div class="row"><button id="prev" aria-label="Week before">←</button><button id="now">This week</button><button id="next" aria-label="Week after">→</button><button id="undo">Undo</button><button id="toai">Ask the AI</button></div></div>
       <p id="sum"></p>
+      <div id="news" role="status"></div>
+      <div id="outdated"></div>
       <div id="changed" role="status"></div>
       <div class="board"><div id="week"></div></div>
       <div class="row under"><a class="btn" id="ics" href="/api/calendar">Download week for your calendar</a></div>
       <p class="small">Pick a day to change it, or drag a session onto another day. Strong green is a hard session, soft green is an easier one and grey is your calendar.</p>
     </section>
     <section id="chat" aria-label="Plan with the AI">
-      <h2>Plan with the AI</h2>
+      <h2 id="chatname">Plan with the AI</h2>
       <div id="log" aria-live="polite"></div>
       <div id="chips"></div>
       <form id="ask"><label for="say" class="lab">Your message</label><textarea id="say" maxlength="2000" placeholder="I have an exam on Friday, keep Thursday easy"></textarea>
         <div class="row"><button class="go" id="send">Send</button><button type="button" id="stop" hidden>Stop</button><button type="button" class="bare" id="clear">Clear chat</button></div></form>
       <p id="ainote" class="small"></p>
+      <details id="agree" hidden><summary>Turn on the included AI</summary><div class="stack">
+        <p>For a real conversation, an AI is included. There’s no key or account. Once you agree, each message sends it:</p>
+        <ul><li><b>Health details:</b> your check-in (sleep, HRV and legs), recovery score, fitness and training load, and recent rides: name, date, distance, how they felt, and any heart rate and power</li><li><b>Your week:</b> your plan, goals, riding details, travel to work or university, when your calendar events and regular commitments are, and whether they are draining</li><li><b>This chat:</b> your recent messages and its answers</li></ul>
+        <p>They go through LegRoom’s own service to an AI that Cloudflare runs, which may be outside the UK. They aren’t used to train AI, or kept once you have your answer unless Cloudflare’s legal obligations or commitments require it. A random number for this copy of the app goes too, to count your messages for the day. Data from services you connect, such as Garmin, is left out. Ride files you add yourself are included, even ones saved from a Garmin.</p>
+        <p>LegRoom is made by Johnny, an individual in the UK, who is responsible for this. Read the <a href="https://legroom.me/privacy" target="_blank" rel="noopener">privacy page</a> or write to hello@legroom.me.</p>
+        <label class="tick"><input id="g-titles" type="checkbox"><span>Also send the names of my calendar events and commitments</span></label><p class="small">Names can give away more than you mean to, such as a medical appointment or who you’re meeting. The AI works without them.</p>
+        <div class="row"><button type="button" class="go" id="g-yes">I’m 18 or over and agree to send this, including health details</button></div>
+        <p class="small">Use it to plan your own training, and for nothing unlawful or harmful. You can stop at any time in <a href="#settings">Settings</a>. Everything else in LegRoom works without the AI, and common requests above are answered on this computer.</p>
+      </div></details>
     </section>
   </div>
   <section id="aroundband" class="band"><h2>What your week is planned around</h2><p>Change any of these and the plan updates straight away.</p>
@@ -79,6 +103,8 @@
       <li><div class="f"><label for="a-wet">I ride outside in</label><select id="a-wet" data-set="wet"><option value="none">dry weather only</option><option value="light">dry weather or light rain</option><option value="any">any rain</option></select><select id="a-dark" data-set="dark" aria-label="Light"><option value="">in daylight</option><option value="1">in daylight or the dark</option></select></div><span class="p" id="e-outside"></span></li>
       <li><div class="f"><label for="a-in">Indoors, I</label><select id="a-in"><option value="no">can’t ride</option><option value="bad">ride when it’s bad outside</option><option value="always">always ride</option></select><span id="a-most"><label for="a-max">for up to</label> <select id="a-max" data-set="indoorMax"><option value="60">1 hour</option><option value="90">1 h 30 min</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="300">5 hours</option></select></span></div><span class="p" id="e-indoors"></span></li>
       <li><div class="f"><label for="a-travel">Work or university is</label><input type="number" id="a-travel" data-set="travel" min="0" max="180" step="5" placeholder="0" inputmode="numeric"><span>minutes away, and I</span><select id="a-cycle" data-set="cycleIn" aria-label="How you travel"><option value="">don’t cycle there</option><option value="1">cycle there and back</option></select></div><span class="p" id="e-travel"></span></li>
+      <li><div class="f"><b>Every week I’m busy</b><ul id="a-routine"></ul>
+        <details id="a-more"><summary>Add a regular time</summary><form id="routine" class="stack"><label>What is it?<input id="w-title" maxlength="80" placeholder="Work"></label><div class="days" id="w-days"></div><div class="row"><label for="w-from">From</label><input id="w-from" type="time" value="09:00" required><label for="w-to">to</label><input id="w-to" type="time" value="17:00" required></div><button>Add</button></form></details></div><span class="p" id="e-routine"></span></li>
       <li><div class="f"><label for="a-early">I can ride from</label><input type="time" id="a-early" data-set="earliest"><label for="a-late">to</label><input type="time" id="a-late" data-set="latest"><select id="a-prefer" data-set="prefer" aria-label="Best time to ride"><option value="any">at any time</option><option value="morning">best in the morning</option><option value="evening">best in the evening</option></select></div><span class="p"></span></li>
     </ul>
     <div id="moved" role="status"></div>
@@ -86,7 +112,7 @@
   </section>
   <section id="goalband" class="band"><h2>Your goals</h2><p>The goal at the top decides what your hard sessions are.</p>
     <ul id="goals" class="lines"></ul>
-    <div class="row"><label for="newgoal"><b>Add a goal</b></label><select id="newgoal"><option value="hours">Weekly hours</option><option value="ftp">Raise FTP</option><option value="event">Event or race</option><option value="long">Long ride length</option><option value="rest">Rest days</option><option value="strength">Strength sessions</option><option value="own">Write my own</option></select><button id="addgoal" class="go">Add</button></div>
+    <div class="row"><label for="newgoal"><b>Add a goal</b></label><select id="newgoal"><option value="hours">Weekly hours</option><option value="ftp">Get stronger</option><option value="event">Event or race</option><option value="long">Long ride length</option><option value="rest">Rest days</option><option value="strength">Strength sessions</option><option value="own">Write my own</option></select><button id="addgoal" class="go">Add</button></div>
   </section>
   <section id="seasonband" class="band" hidden><h2 id="seasonname"></h2><p id="seasontext"></p><ol id="season"></ol></section>
 </main>
@@ -104,6 +130,7 @@
   <div id="bars" aria-label="Riding hours in each of the last 8 weeks"></div>
   <details><summary>Add a ride by hand</summary>
     <form id="ride" class="grid"><label>Name<input id="r-name" maxlength="120" placeholder="Morning loop"></label><label>Date<input id="r-date" type="date" required></label><label>Start<input id="r-time" type="time" value="09:00" required></label><label>Minutes<input id="r-min" type="number" min="1" max="1440" required></label><label>Distance in km<input id="r-km" type="number" min="0" step=".1"></label><label>Average heart rate<input id="r-hr" type="number"></label><label>How it felt<select id="r-effort"><option value="easy">Easy</option><option value="steady" selected>Steady</option><option value="hard">Hard</option></select></label><button class="go">Add ride</button></form></details>
+  <div id="found"></div>
   <div id="ridelist"></div>
 </main>
 
@@ -118,21 +145,29 @@
   <div class="two">
     <section><h2>Calendars</h2><p>Your commitments are read from here and never changed.</p><ul id="feeds" class="list"></ul>
       <form id="feed" class="stack"><label>Where is it?<select id="f-kind"><option value="outlook">Outlook</option><option value="google">Google Calendar</option><option value="apple">Apple Calendar</option><option value="other">Somewhere else</option></select></label><p id="f-how" class="small"></p><label>Name<input id="f-name" maxlength="60" placeholder="University"></label><label>Calendar link<input id="f-url" type="text" inputmode="url" spellcheck="false" autocomplete="off"></label><div class="row"><button class="go">Add calendar</button><label class="btn" for="f-file">Use a file instead</label><input id="f-file" type="file" accept=".ics,text/calendar" class="off"></div></form></section>
-    <section id="services"><h2>Rides and recovery</h2><p>Connect what you use. Garmin gives the most. Services share nothing with an AI unless you switch that on. Rides you import, type in or load from a folder count as yours, and the AI can see them when you send it a message.</p>
+    <section id="services"><h2>Rides and recovery</h2><p class="owner">Connect what you use. Garmin gives the most. Services share nothing with an AI unless you switch that on. Rides you import, type in or load from a folder count as yours, and the AI can see them when you send it a message.</p><p class="tester">Import rides on the Rides page, or watch a folder. They count as yours, and the AI can see them when you send it a message.</p>
       <div id="conns"></div>
-      <details id="c-folders"><summary>Ride folders <em id="d-sum"></em></summary><div class="stack"><p>New ride files in these folders are added while the app is open. It works for Zwift, and for any bike computer or app that can save rides to a folder or to Dropbox, Wahoo included. It reads .fit, .tcx and .gpx files from the last six months.</p><ul id="d-list" class="list wide"></ul>
+      <details id="c-folders"><summary>Ride folders <em id="d-sum"></em></summary><div class="stack"><p>New ride files in these folders are added while the app is open, checked every five minutes. It works for Zwift and MyWhoosh on this computer, and for any bike computer or app that can save rides to a folder or to Dropbox. For a Wahoo, turn on Dropbox in the Wahoo app and install Dropbox here. It reads .fit, .tcx and .gpx files from the last six months.</p><ul id="d-list" class="list wide"></ul>
         <form id="folder" class="stack"><label>Folder<input id="d-path" spellcheck="false" autocomplete="off" placeholder="C:\Users\you\Dropbox\Rides"></label><div class="row"><button class="go">Watch this folder</button><button type="button" id="d-scan">Check now</button></div></form></div></details>
       <details><summary>Not available here</summary><div class="stack small"><p>Strava bans its data in apps that use AI, so it is left out wherever it comes from. Its original ride files are fine.</p><p>Oura only allows its data in AI apps through its own AI connector. You can set your sleep by hand on the Plan page.</p><p>Wahoo doesn’t let apps pass its data on, and an AI chat would. Use a ride folder instead.</p><p>Withings can’t sign in to an app that runs only on your computer.</p></div></details></section>
-    <section id="ai"><h2>AI</h2><p>Needed for planning with the AI. Everything else works without it. Pick one, then paste its key.</p>
-      <form id="aikey" class="stack"><fieldset class="wide"><legend class="off">AI service</legend><div id="a-list" class="pick-ai"></div></fieldset><p id="a-state" class="small"></p><label><span id="a-label">API key</span><input id="a-key" type="password" autocomplete="off"></label><div class="row"><button class="go">Save</button><button type="button" id="a-off" class="bare">Remove key</button></div></form>
-      <p class="small">When you send a message, your plan, goals, riding details, travel, calendar titles, check-in, recovery, training load, rides and recent chat go to the AI you picked. Each connected service has its own switch. Prices and limits were checked in December 2026 and can change.</p></section>
+    <section id="ai"><h2>AI</h2><p>Used only for the chat. Everything else works without it.</p>
+      <div id="a-inc" class="stack" hidden><p id="a-incstate"></p><p class="small" id="a-incdata"></p><div class="row"><button id="a-use" class="go">Use the included AI</button><button id="a-stop">Stop using it</button></div></div>
+      <details id="a-own"><summary>Use your own AI key</summary><div class="stack"><p>Pick a service, then paste its key.</p><form id="aikey" class="stack"><fieldset class="wide"><legend class="off">AI service</legend><div id="a-list" class="pick-ai"></div></fieldset><p id="a-state" class="small"></p><label><span id="a-label">API key</span><input id="a-key" type="password" autocomplete="off"></label><div class="row"><button class="go">Save</button><button type="button" id="a-off" class="bare">Remove key</button></div></form></div></details>
+      <label class="tick"><input id="a-titles" type="checkbox"><span>Send the names of my calendar events</span></label><p class="small">Off unless you turn it on. The AI always gets each event’s date and times, and whether you marked it as draining.</p>
+      <p class="small">When you send a message, your plan, goals, riding details, travel, the times of your calendar and regular commitments and whether they are draining, check-in, recovery, training load, rides and recent chat go to the AI you use. Each connected service has its own switch. Prices and limits were checked in December 2026 and can change.</p></section>
     <section><h2>About you</h2><form id="me" class="stack"><div class="grid"><label>FTP in watts<input id="m-ftp" type="number" min="80" max="500"></label><label>Highest heart rate<input id="m-hr" type="number" min="120" max="230"></label></div>
+      <label>How much I ride<select id="m-level"><option value="">Not said</option><option value="new">New to it or coming back</option><option value="some">An hour or two a week</option><option value="often">Three to five hours a week</option><option value="lots">Six hours a week or more</option></select><small>Below six hours, the plan starts near this and builds up. A new answer starts it again from today.</small></label>
       <div><label class="tick"><input id="m-power" type="checkbox">I have a power meter</label></div><button class="go">Save</button></form>
       <p>Your town, riding times, travel and indoor riding are on the <a href="#plan">Plan page</a>, under your week.</p></section>
     <section id="app" hidden><h2>Updates</h2><p id="u-state"></p>
-      <div class="row"><button id="u-check">Check now</button><button id="u-off" class="bare">Remove update key</button></div>
-      <form id="ukey" class="stack"><label>Update key<input id="u-key" type="password" autocomplete="off"></label><p class="small">New versions are kept in your private GitHub repository, so the app needs a key that can read it. <a href="https://github.com/settings/personal-access-tokens/new?name=LegRoom+updates&amp;target_name=jonny2008&amp;expires_in=365&amp;contents=read" target="_blank" rel="noreferrer">Make one on GitHub</a>: choose Only select repositories, pick ride-planner, and leave Contents on read-only. It lasts a year, then the app asks for a new one. It is stored encrypted on this computer.</p><button class="go">Save key</button></form></section>
-    <section><h2>Your data</h2><p>Everything is stored on this computer. Keys are saved there too, unencrypted, in your own user folder. The download leaves out your keys and calendar links. Sessions you copy to a device or download stay there until you delete them.</p><div class="row"><a class="btn" href="/api/export">Download my data</a><button id="wipe">Delete everything</button></div><div id="wipebox" class="row" hidden><b>This can’t be undone.</b><button id="wipeyes" class="go">Delete it all</button><button id="wipeno">Keep it</button></div></section>
+      <p class="tester">You are trying an early version. New ones are sent to you.</p>
+      <div class="row owner"><button id="u-check">Check now</button><button id="u-off" class="bare">Remove update key</button></div>
+      <form id="ukey" class="stack owner"><label>Update key<input id="u-key" type="password" autocomplete="off"></label><p class="small">New versions are kept in your private GitHub repository, so the app needs a key that can read it. <a href="https://github.com/settings/personal-access-tokens/new?name=LegRoom+updates&amp;target_name=jonny2008&amp;expires_in=365&amp;contents=read" target="_blank" rel="noreferrer">Make one on GitHub</a>: choose Only select repositories, pick ride-planner, and leave Contents on read-only. It lasts a year, then the app asks for a new one. It is stored encrypted on this computer.</p><button class="go">Save key</button></form></section>
+    <section id="sync" class="synced"><h2>Sync with your iPhone</h2><p id="l-state" role="status"></p>
+      <div id="l-code" class="stack" hidden><svg id="l-qr" role="img" aria-label="Code for your iPhone to scan"></svg><ol class="howto"><li>Put your iPhone on the same Wi-Fi as this computer.</li><li>If Windows asks, allow %NAME% on your network. It may need an administrator.</li><li>On your iPhone, open %NAME%, then Settings, Sync with your computer, and scan this.</li></ol><button id="l-copy" class="bare">Can’t scan? Copy the code</button><p class="small">Only scan it with your own iPhone. The code works once, for ten minutes.</p></div>
+      <div class="row"><button id="l-on">Link my iPhone</button><button id="l-cancel" hidden>Cancel</button><button id="l-off" class="bare" hidden>Stop syncing</button></div>
+      <details><summary>What syncs, and how</summary><div class="stack small"><p>Your plan, goals, settings and check-ins, your rides, sleep and HRV, and what is in your calendars. Data from a service you connected here, such as Garmin or WHOOP, is shown on the iPhone too. It leaves the iPhone at the first sync after you disconnect the service here, or stop syncing.</p><p>It goes straight from one device to the other over your own Wi-Fi, locked with a key only they have. We can’t see it and it is never kept online. Both need to have %NAME% open.</p><p>Your keys, your chat and the places in your calendar stay where they are. If you use the AI on one device, it is sent the times of events from both, and their names only if you turned that on. What an AI may use is set on each device.</p></div></details></section>
+    <section><h2>Your data</h2><p>Everything is stored on this computer. Keys are saved there too, unencrypted, in your own user folder. The download leaves out your keys and calendar links. Sessions you copy to a device or download stay there until you delete them. <span class="synced">Deleting everything here leaves a linked iPhone’s own copy alone. Press Stop syncing there too, to remove what services connected here had sent it.</span></p><div class="row"><a class="btn" href="/api/export">Download my data</a><label class="btn" for="restore">Restore from a download</label><input id="restore" type="file" accept=".json,application/json" class="off"><button id="wipe">Delete everything</button></div><div id="wipebox" class="row" hidden><b>This can’t be undone.</b><button id="wipeyes" class="go">Delete it all</button><button id="wipeno">Keep it</button></div></section>
   </div>
   <p class="small">The recovery score is a simple rule made for this app. It is not a score from Garmin or WHOOP, or medical advice. <a href="#science">What the recommendations are based on</a>. Weather by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>.</p>
 </main>

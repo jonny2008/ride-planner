@@ -161,7 +161,7 @@ test('every session has steps that can be followed with or without a power meter
 test('the connection lines name the input that really changed today', () => {
   const lines = over => { const w = week(over); return E.links(w, E.plan(w)); }, turned = over => lines(over).filter(l => l.turned).map(l => l.id);
   const free = { days: week().days.map((d, i) => i === 1 ? { ...d, events: [], forecast: true } : d) };
-  assert.deepEqual(lines(free).map(l => [l.id, l.text, l.turned]), [['calendar', 'Nothing booked', false], ['sleep', '7.5 hours', false], ['hrv', 'Balanced', false], ['legs', 'Normal', false], ['weather', 'No heavy rain', false]]);
+  assert.deepEqual(lines(free).map(l => [l.id, l.text, l.turned]), [['calendar', 'Nothing booked', false], ['sleep', '7.5 hours', false], ['hrv', 'Normal', false], ['legs', 'Normal', false], ['weather', 'No heavy rain', false]]);
   assert.deepEqual(turned({ ...free, check: { sleep: 4, hrv: 'balanced', legs: 'ok' } }), ['sleep']);
   assert.deepEqual(turned({ ...free, check: { sleep: 7.5, hrv: 'balanced', legs: 'heavy' } }), ['legs']);
   assert.ok(turned({ ...free, check: { sleep: 3, hrv: 'low', legs: 'heavy' } }).length, 'several at once still name at least one');
@@ -221,4 +221,41 @@ test('a long ride shortened to fit outside says so', () => {
   const w = week(); w.days.forEach((d, i) => { d.events = [{ title: 'Busy', start: 0, end: i === 5 ? 780 : 1440 }]; }); Object.assign(w.days[5], { rain: false, dusk: 960 });
   const d = E.plan(w).days[5]; assert.equal(d.kind, 'long'); assert.ok(d.cut && !d.inside);
   assert.match(E.reasons(w, E.plan(w), 5).find(r => r[0] === 'Goal')[1], /so that it fits outside/);
+});
+
+const quiet = (level, over = {}) => { const w = week({ today: 0, now: 390, check: null, load: null, longest: null, goals: [{ id: 'a', type: 'hours', target: 10 }, { id: 'c', type: 'rest', target: 1 }], ...over }); w.days.forEach(d => { d.events = []; d.done = []; d.rain = false; }); w.profile = { ...w.profile, level, levelFrom: '2027-01-18' }; return w; };
+const later = (w, n) => ({ ...w, today: -1, monday: E.addDays(w.dates[0], 7 * n), dates: w.dates.map(d => E.addDays(d, 7 * n)) });
+test('someone new starts with short easy rides, and builds up to the hours asked for', () => {
+  const total = P => P.days.reduce((a, d) => a + d.min, 0), hard = P => P.days.filter(d => E.KINDS[d.kind].hard).length, w = quiet('new'), P = E.plan(w);
+  assert.ok(total(P) <= 100, total(P)); assert.equal(hard(P), 0); assert.ok(P.days.every(d => d.min <= 45));
+  const ride = P.days.findIndex(d => d.min); assert.ok(E.reasons(w, P, ride).some(r => r[2] === 'start'));
+  assert.match(E.progress(w, P, w.goals[0]), /building up to 10/);
+  let last = 0; for (const n of [1, 3, 5, 9, 14, 20]) { const t = total(E.plan(later(w, n))); assert.ok(t >= last - 30, `week ${n}`); last = t; }
+  assert.ok(last >= 540 && last <= 660, last); assert.equal(hard(E.plan(later(w, 3))), 0); assert.equal(hard(E.plan(later(w, 5))), 1); assert.equal(hard(E.plan(later(w, 14))), 2);
+});
+test('what was really ridden moves a new rider on faster', () => {
+  assert.equal(E.buildUp({ level: 'new', levelFrom: '2027-01-18' }, '2027-01-18').most, 90);
+  assert.equal(E.buildUp({ level: 'new', levelFrom: '2027-01-18' }, '2027-01-18', 300).most, 330);
+});
+test('riders who ride a lot, or haven’t said, get their full hours at once', () => {
+  for (const level of ['lots', null, undefined, 'constructor']) { const w = quiet(level); assert.equal(E.brief(w).target, 600); assert.equal(E.brief(w).building, null); }
+});
+test('the season builds up too', () => {
+  const goals = [{ type: 'hours', target: 8 }, { type: 'event', name: 'Fondo', date: '2027-06-13' }], full = E.season(goals, '2027-01-18').weeks, up = E.season(goals, '2027-01-18', { level: 'some', levelFrom: '2027-01-18' }).weeks;
+  assert.ok(up[0].hours < 3 && up[0].hours < full[0].hours); assert.equal(up.at(-3).hours, full.at(-3).hours);
+});
+test('getting stronger works without an FTP', () => {
+  const w = week({ goals: [{ id: 'a', type: 'ftp', target: null }, { id: 'b', type: 'hours', target: 7 }] }), P = E.plan(w), hard = P.days.filter(d => E.KINDS[d.kind]?.hard);
+  assert.ok(hard.length && hard.every(d => ['threshold', 'sweetspot'].includes(d.kind)));
+  assert.doesNotMatch(JSON.stringify(P.days.map((_, i) => E.reasons(w, P, i))) + E.goalText(w.goals[0]), /null|undefined/);
+});
+
+test('a commitment on one evening leaves the other days alone where the hours still add up', () => {
+  const free = week({ check: null, days: week().days.map(d => ({ ...d, events: [], rain: false, dusk: 1200 })), profile: { ...week().profile, earliest: 960, prefer: 'evening' }, goals: [{ id: 'b', type: 'hours', target: 6 }] }), A = E.plan(free), day = d => `${d.kind} ${d.min}`;
+  for (const d of A.days.filter(d => d.start != null && !d.past)) {
+    const w = { ...free, settled: E.settle(A), days: free.days.map((x, i) => i === d.i ? { ...x, events: [{ id: 'n', title: 'New', start: 930, end: 1290 }] } : x) }, B = E.plan(w); fits(w, B);
+    assert.ok(B.days.filter((x, i) => i !== d.i && day(x) !== day(A.days[i])).length <= 1, d.kind);
+    assert.ok(B.days.filter(x => x.kind !== 'rest').length); assert.equal(E.diff(B, E.plan({ ...w, settled: E.settle(B) })).length, 0); // and it stays there
+  }
+  assert.deepEqual(Object.keys(E.settle(E.plan({ ...free, locks: { [free.dates[4]]: { kind: 'long', min: 120 } } }))).includes(free.dates[4]), false);
 });

@@ -1,5 +1,5 @@
 // A Garmin plugged in by USB, when it shows up as a drive. Most bike computers do. Newer watches don't, so for those the rider copies the file.
-// Only the model name is read from it.
+// Its model name is read, and its rides when the rider asks for them.
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { UserError } from './errors.js';
@@ -21,7 +21,7 @@ async function look(drive) {
   const dir = path.join(drive, folder), files = await list(dir), about = files.find(n => /^garmindevice\.xml$/i.test(n));
   if (!about) return null; // a folder that only happens to have the name
   const xml = await readFile(path.join(dir, about), 'utf8').catch(() => ''), name = /<Description>([^<]{1,60})<\/Description>/.exec(xml)?.[1].trim();
-  return { dir, name: name ? (/garmin/i.test(name) ? name : 'Garmin ' + name) : 'Garmin', inbox: files.find(n => /^newfiles$/i.test(n)), workouts: files.find(n => /^workouts$/i.test(n)) };
+  return { dir, name: name ? (/garmin/i.test(name) ? name : 'Garmin ' + name) : 'Garmin', inbox: files.find(n => /^newfiles$/i.test(n)), workouts: files.find(n => /^workouts$/i.test(n)), rides: files.filter(n => /^activit(y|ies)$/i.test(n)).map(n => path.join(dir, n)) };
 }
 // A drive that has gone to sleep or is on a network may never answer, so nobody waits for it.
 const soon = p => { let t; return Promise.race([p.catch(() => null), new Promise(ok => { t = setTimeout(ok, 3000, null); })]).finally(() => clearTimeout(t)); };

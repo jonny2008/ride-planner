@@ -6,9 +6,12 @@ struct PlanView: Decodable {
     var monday: String, today: String, thisWeek: Bool
     var check: Check, load: Load, sum: Sum, links: LinesRef?
     var days: [Day], goals: [Goal], season: Season?, verdict: Verdict?, profile: Profile
+    var askHrv: Bool?
     var setup: Bool, canUndo: Bool, ai: Bool, aiName: String
-    var withheld: [String], messages: [Message], changed: [Change]?
+    var withheld: [String], messages: [Message], changed: [Change]?, around: Around?
 }
+/// What each setting in "What your week is planned around" is doing to the week, in a few words.
+struct Around: Decodable { var town: String, outside: String, indoors: String, travel: String }
 /// One input behind today's session. `turned` is true when it really changed the session.
 struct Connection: Decodable, Identifiable, Equatable { var id: String; var name: String; var text: String; var turned: Bool }
 /// Stands in for the connections until they are asked for. See ios/core/shims/engine.js.
@@ -24,7 +27,7 @@ struct Day: Decodable, Identifiable {
     var date: String, day: String, label: String, name: String, target: String
     var kind: String?, min: Int, start: Int?, wanted: Int?
     var past: Bool?, today: Bool, hard: Bool, fixed: Bool, inside: Bool?, locked: Bool?, clash: Bool?
-    var strength: Slot?, noStrength: Bool, ignored: Int
+    var strength: Slot?, noStrength: Bool, ignored: Int, commute: Int?
     var segments: [[Int]], reasons: [[String]], events: [Event], rides: [DayRide]
     var id: String { date }
     var isPast: Bool { past ?? false }
@@ -32,14 +35,16 @@ struct Day: Decodable, Identifiable {
     var isClash: Bool { clash ?? false }
 }
 struct Slot: Decodable { var start: Int; var min: Int }
-struct Event: Decodable, Identifiable { var id: String; var title: String; var start: Int; var end: Int; var allDay: Bool?; var draining: Bool?; var own: Bool?; var calendar: String? }
+struct Event: Decodable, Identifiable { var id: String; var title: String; var start: Int; var end: Int; var allDay: Bool?; var draining: Bool?; var away: Bool?; var own: Bool?; var `repeat`: String?; var calendar: String? }
 struct DayRide: Decodable, Identifiable { var id: Int; var name: String; var min: Int; var start: Int?; var hard: Bool }
 
 struct Goal: Decodable, Identifiable { var id: String; var type: String; var target: Double?; var name: String?; var date: String?; var flat: Bool?; var progress: String }
 struct Season: Decodable { var name: String; var date: String; var weeks: [SeasonWeek] }
 struct SeasonWeek: Decodable, Identifiable { var monday: String; var phase: String; var easy: Bool; var hours: Double; var id: String { monday } }
 struct Origins: Decodable { var source: String }
-struct Profile: Decodable { var ftp: Int?; var ftpFrom: [Origins]?; var maxHr: Int?; var power: Bool; var trainer: Bool; var earliest: Int; var latest: Int; var prefer: String; var place: String }
+struct Profile: Decodable { var ftp: Int?; var ftpFrom: [Origins]?; var maxHr: Int?; var power: Bool; var trainer: Bool; var earliest: Int; var latest: Int; var prefer: String; var place: String
+    var lat: Double?, wet: String?, dark: Bool?, indoors: Bool?, indoorMax: Int?, travel: Int?, cycleIn: Bool?
+}
 
 struct Message: Decodable, Identifiable { var id: Int; var who: String; var text: String; var state: String?; var notes: [String]?; var moves: [Move]? }
 struct Move: Decodable { var day: String; var to: String; var next: Bool? }
@@ -62,9 +67,11 @@ struct Science: Decodable {
     var checked: String, levels: [String: [String]], topics: [Topic]
 }
 
-struct AppSettings: Decodable { var sources: [Source]; var sent: Sent; var ai: AI; var profile: Profile }
+/// Syncing with the computer. `rev` goes up whenever something came across.
+struct Link: Decodable { var rev: Int; var on: Bool; var name: String?; var at: Double?; var error: String? }
+struct AppSettings: Decodable { var link: Link; var sources: [Source]; var sent: Sent; var ai: AI; var profile: Profile }
 struct Source: Decodable, Identifiable {
-    var id: String, name: String, type: String, ai: String, sharing: Bool, stored: Bool, on: Bool, busy: Bool
+    var id: String, name: String, type: String, ai: String, sharing: Bool, stored: Bool, borrowed: Bool, on: Bool, busy: Bool
     var ok: Double?, error: String?, nights: Int?, hrv: Int?, rides: Int?, left: Int?
 }
 struct Sent: Decodable { var auto: Bool; var count: Int?; var at: Double?; var error: String? }

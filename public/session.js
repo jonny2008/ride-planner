@@ -10,12 +10,15 @@ const aim = (s, way) => s.aim[way] ?? s.aim.effort;
 // A saved ride counts as the rider's own and an AI may see it, so it says nothing about the plan, which a connected service may have shaped.
 export const guidedRide = Object.freeze({ name: 'Guided ride' });
 
+// What to say once sessions have gone somewhere.
+const sentNote = (to, r) => { const n = `${r.count} session${r.count === 1 ? '' : 's'}`; return to === 'garmin' ? `${n} copied to your ${r.name}. Unplug it safely.` : to === 'zwift' ? `${n} put in Zwift, under Custom Workouts. Restart Zwift if it’s open.` : `${n} saved in ${r.folder}`; };
+
 export function createSession({ api, toast, week, saved }) {
   const take = document.createElement('dialog'), guide = document.createElement('dialog');
   take.id = 'take'; guide.id = 'guide'; take.setAttribute('aria-labelledby', 'take-h'); guide.setAttribute('aria-labelledby', 'g-name');
   document.body.append(take, guide);
   const el = id => document.getElementById(id);
-  let day, ways, way, devices = null;
+  let day, ways, way, devices = null, zwift = false;
   const pickWay = () => { const w = kept('way'); return ways.includes(w) ? w : ways[0]; };
 
   // ---- Which device?
@@ -23,10 +26,14 @@ export function createSession({ api, toast, week, saved }) {
   async function look() {
     try { devices = (await api('device', { method: 'GET' })).devices; } catch { devices = []; }
     const box = el('t-garmin'); if (box) box.innerHTML = garmin();
+    zwift = !!(await api('outbox', { method: 'GET' }).catch(() => null))?.zwift; const z = el('t-zwift'); if (z) z.innerHTML = toZwift();
   }
   const garmin = () => devices?.length
-    ? `<p><b>${esc(devices[0])} is plugged in.</b></p><button class="go" data-t="copy">Put my sessions on it</button><p class="small">Copies every session left this week and next, and replaces the ones put there before. Unplug it safely, then look under Training, Workouts.</p>`
+    ? `<p><b>${esc(devices[0])} is plugged in.</b></p><button class="go" data-t="copy">Put my sessions on it</button><p class="small">Copies every session left this week and next, and replaces the ones put there before. Unplug it safely, then look under Training, Workouts.</p><button data-t="rides">Bring in the rides on it</button><p class="small">These count as Garmin data, so an AI only sees them if you switch that on in Settings.</p>`
     : `<p>Plug it into this computer by USB. If it shows up as a drive, one press puts your sessions on it.</p><button data-t="look"${devices ? '' : ' disabled'}>${devices ? 'Look again' : 'Looking…'}</button>`;
+  const toZwift = () => zwift ? `<button class="go" data-t="out" data-to="zwift">Put my sessions in Zwift</button><p class="small">Adds every session left this week and next to your custom workouts, and replaces the ones put there before. If Zwift is open, restart it.</p>`
+    : `<p>Put the file in Zwift’s Workouts folder, inside the folder with your number, and restart Zwift. The Workouts folder is in AppData, Local, Zwift, or in Documents, Zwift on older versions.</p>`;
+  const atFtp = () => `It uses the FTP you set there${day.ftp ? `, so check that it says ${day.ftp} W` : ''}.`;
   const unnumbered = day => day.steps.some(s => way === 'effort' || way === 'hr' && !s.hr);
   function draw() {
     const fit = `<a class="btn" href="/api/workout/${day.date}?type=fit&by=${way}">Download .fit file</a>`, missing = [!ways.includes('power') && 'Tick “I have a power meter” to use watts.', !ways.includes('hr') && 'Add your highest heart rate to use heart rate.'].filter(Boolean);
@@ -40,8 +47,15 @@ ${missing.length ? `<p class="small">${missing.join(' ')} ${missing.length > 1 ?
 <details id="t-phone" name="where"><summary>Your phone, or paper</summary><div class="stack"><p>Copy the steps and paste them into a message or note to yourself. The week’s calendar download has the steps inside each ride too, so they show up on your phone.</p><div class="row"><button data-t="text">Copy the steps</button><a class="btn" href="/api/calendar?week=${week()}&by=${way}">Download week for your calendar</a></div></div></details>
 <details id="t-g" name="where"><summary>Garmin bike computer or watch</summary><div class="stack"><div id="t-garmin" class="stack">${garmin()}</div><p>Newer watches and some newer bike computers don’t show up as a drive. For those, download the file, open the device in File Explorer and copy the file into its GARMIN folder, then NewFiles.</p>${fit}<p class="small">Garmin’s phone app can’t open these files.</p></div></details>
 <details id="t-karoo" name="where"><summary>Hammerhead Karoo</summary><div class="stack"><p>Download the file, then go to <a href="https://dashboard.hammerhead.io" target="_blank" rel="noreferrer">dashboard.hammerhead.io</a>, choose Workouts, then Add Workout. It reaches the Karoo the next time that is online.</p>${unnumbered(day) ? '<p>A Karoo needs a number for every step, so it may refuse this one. Follow it by watts if you can.</p>' : ''}${fit}</div></details>
-<details id="t-indoor" name="where"><summary>Zwift, MyWhoosh, ROUVY and other indoor apps</summary><div class="stack"><p>These use a .zwo file, which works from the FTP you have set in that app. For Zwift, put it in Documents, Zwift, Workouts, then the folder with your number, and restart Zwift. MyWhoosh and ROUVY take it on their websites.</p><a class="btn" href="/api/workout/${day.date}">Download .zwo file</a></div></details>
-<details id="t-other" name="where"><summary>Wahoo, COROS, Suunto, Polar and Apple Watch</summary><div class="stack"><p>We found no dependable way to load a workout file onto these from a computer. Use this screen or your phone for the steps, and record the ride on your device as usual.</p><p class="small">If you already use intervals.icu, it can pass sessions to some of them. Connect it in <a href="#settings" data-t="close">Settings</a>.</p></div></details>
+<details id="t-wahoo" name="where"><summary>Wahoo bike computer</summary><div class="stack">${ways.includes('power') ? `<p>Save your sessions as files, then copy them across by USB.</p>
+<div class="row"><button class="go" data-t="out" data-to="wahoo">Files for an ACE, BOLT 3 or ROAM 3</button><button data-t="out" data-to="wahoo-older">Files for an older ELEMNT, BOLT or ROAM</button></div>
+<ol class="how"><li>On an ACE, BOLT 3 or ROAM 3, first allow USB access: in the Wahoo app, open Devices, your device, Settings.</li><li>Switch the Wahoo on and plug it in. It shows up in File Explorer like a phone.</li><li>Copy the files from the folder that opened into the one called plans on the Wahoo.</li><li>Unplug it, open Planned Workouts on it and press Sync.</li></ol>
+<p class="small">The files hold every session left this week and next. ${atFtp()} Wahoo’s own help covers the newer three. The older ones aren’t supported by Wahoo, and riders report that it works on some versions and not on others.</p>` : '<p>A Wahoo leaves out steps without a watts target, so this needs a power meter. If you have one, tick it in <a href="#settings" data-t="close">Settings</a>, under About you. Otherwise use this screen or your phone for the steps.</p>'}</div></details>
+<details id="t-whoosh" name="where"><summary>MyWhoosh</summary><div class="stack"><p>MyWhoosh only takes workouts through its website, one at a time.</p><button class="go" data-t="out" data-to="mywhoosh">Save my sessions for MyWhoosh</button>
+<ol class="how"><li>Open <a href="https://workout.mywhoosh.com" target="_blank" rel="noreferrer">workout.mywhoosh.com</a> and sign in with your MyWhoosh account.</li><li>Choose Create New, then Import Workout, and pick a file from the folder that opened.</li><li>Press Export to MyWhoosh.</li><li>Close and reopen MyWhoosh. The session is under Workouts.</li></ol>
+<p class="small">${atFtp()} Each saved workout takes one of your places there, so delete old ones when they run out. Your finished rides can come in by themselves: look on the <a href="#rides" data-t="close">Rides page</a>.</p><a class="btn" href="/api/workout/${day.date}?for=mywhoosh">Only this session</a></div></details>
+<details id="t-indoor" name="where"><summary>Zwift, ROUVY and other indoor apps</summary><div class="stack"><div id="t-zwift" class="stack">${toZwift()}</div><p>ROUVY and others take the .zwo file on their websites. ${atFtp()}</p><a class="btn" href="/api/workout/${day.date}">Download .zwo file</a></div></details>
+<details id="t-other" name="where"><summary>COROS, Suunto, Polar and Apple Watch</summary><div class="stack"><p>We found no dependable way to load a workout file onto these from a computer. Use this screen or your phone for the steps, and record the ride on your device as usual.</p><p class="small">If you already use intervals.icu, it can pass sessions to some of them, and to Garmin and Wahoo. Connect it in <a href="#settings" data-t="close">Settings</a>.</p></div></details>
 </div>
 <h3>The session</h3>
 <ol class="steps">${day.steps.map(s => `<li class="${s.part}"><b>${s.name}</b><span>${dur(s.min)}</span><span>${esc(aim(s, way))}</span></li>`).join('')}</ol>
@@ -57,7 +71,9 @@ ${way === 'hr' && day.steps.some(s => !s.hr) ? '<p class="small">Those hard effo
     if (t === 'close') take.close();
     if (t === 'start') { take.close(); start(day, ways); }
     if (t === 'look') { b.disabled = true; b.textContent = 'Looking…'; await look(); if (!devices.length) note('No Garmin drive found. Give it a minute after plugging it in.'); }
-    if (t === 'copy') { b.disabled = true; try { const r = await api('device', { body: { by: way } }); note(`${r.count} session${r.count === 1 ? '' : 's'} copied to your ${r.name}. Unplug it safely.`); } catch (x) { note(x.message); } look(); }
+    if (t === 'copy') { b.disabled = true; try { const r = await api('device', { body: { by: way } }); note(sentNote('garmin', r)); saved(); } catch (x) { note(x.message); } look(); }
+    if (t === 'rides') { b.disabled = true; try { const r = await api('device/rides'); note(r.count ? `${r.count} ride${r.count === 1 ? '' : 's'} brought in from your ${r.name}.` : `There are no new rides on your ${r.name}.`); if (r.count) saved(); } catch (x) { note(x.message); } b.disabled = false; }
+    if (t === 'out') { b.disabled = true; try { note(sentNote(b.dataset.to, await api('outbox', { body: { to: b.dataset.to } }))); saved(); } catch (x) { note(x.message); } b.disabled = false; }
     if (t === 'text') try { await navigator.clipboard.writeText([`${day.name}, ${dur(day.min)}`, ...day.steps.map(s => `${s.name}: ${dur(s.min)}, ${aim(s, way)}`)].join('\n')); note('Copied.'); } catch { note('Copying didn’t work here. Use the calendar download instead.'); }
   });
 
@@ -142,5 +158,5 @@ ${min ? `<form id="g-save" class="stack"><fieldset><legend>How did it feel?</leg
     const b = e.target.querySelector('button'); b.disabled = true;
     try { await api('rides', { body: { ...guidedRide, date: run.date, time: run.time, min: Math.max(1, Math.round(run.rode / 60)), effort: e.target.felt.value } }); leave(); toast('Ride saved.'); saved(); } catch (x) { b.disabled = false; toast(x.message); }
   });
-  return { open, start };
+  return { open, start, sentNote };
 }

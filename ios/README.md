@@ -1,4 +1,4 @@
-# Legroom for iPhone
+# LegRoom for iPhone
 
 A native app (SwiftUI, iOS 17 or later) that plans on the phone itself. The computer doesn't need to be on.
 
@@ -16,7 +16,8 @@ It runs the same planning, connection and AI-sharing code as the computer versio
 - Commitments come from the iPhone's calendar, which can hold Outlook, Google and iCloud accounts. No calendar links are needed.
 - Keys are in the iPhone's keychain. The plan and rides are left out of iCloud backups, because they include sleep and heart data.
 - Garmin and intervals.icu connect here. Polar and WHOOP don't yet, because they sign in by sending a browser back to a computer.
-- Your plan can be brought over once with **Download my data** on the computer. After that the two don't stay in step.
+- **Settings, Sync with your computer** keeps one plan on both, over your own Wi-Fi. See "The same plan on your iPhone" in the main README. It uses the camera to scan the code and asks to find devices on your network.
+- Without sync, a plan can still be brought over once with **Download my data** on the computer.
 - The app asks before the first message to each AI company.
 
 ## Put it on an iPhone

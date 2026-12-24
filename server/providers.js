@@ -39,4 +39,13 @@ export const PROVIDERS = [
     keys: 'https://platform.claude.com/settings/keys', turns: 20,
   },
 ];
-export const provider = id => PROVIDERS.find(p => p.id === id);
+// The chat that needs no key. Messages go through our own small service (ai-service/), which keeps none of them.
+// It runs at INCLUDED_URL, online since 24 December 2026. Empty the address to switch it off. See ai-service/README.md.
+// `garmin` stays false until Garmin has said whether its data may go through a service that several riders share.
+const INCLUDED_URL = 'https://ai.legroom.me';
+export const includedUrl = () => (process.env.LEGROOM_AI_URL ?? INCLUDED_URL).replace(/\/$/, '');
+export const INCLUDED = {
+  id: 'included', name: 'Included AI', who: 'the included AI', price: 'Free', included: true, garmin: false, turns: 8, keys: '',
+  about: 'No key or account needed. There is a daily limit.', data: 'Messages go through LegRoom’s own service to an AI that Cloudflare runs. They aren’t used to train AI, or kept once you have your answer unless Cloudflare’s legal obligations or commitments require it. A random number for this copy of the app goes too, to count the day’s messages.',
+};
+export const provider = id => id === INCLUDED.id ? includedUrl() ? INCLUDED : undefined : PROVIDERS.find(p => p.id === id);

@@ -2,13 +2,13 @@ import Charts
 import SwiftUI
 
 enum GoalText {
-    static let types: [(id: String, name: String, start: Double?)] = [("hours", "Weekly hours", 6), ("ftp", "Raise FTP", nil), ("event", "Event or race", nil), ("long", "Long ride length", 3), ("rest", "Rest days", 1), ("strength", "Strength sessions", 2), ("own", "My own goal", nil)]
+    static let types: [(id: String, name: String, start: Double?)] = [("hours", "Weekly hours", 6), ("ftp", "Get stronger", nil), ("event", "Event or race", nil), ("long", "Long ride length", 3), ("rest", "Rest days", 1), ("strength", "Strength sessions", 2), ("own", "My own goal", nil)]
     static func number(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) }
     static func name(_ g: Goal) -> String {
         let n = number(g.target ?? 0)
         switch g.type {
         case "hours": return "Ride \(n) hours a week"
-        case "ftp": return "Raise FTP to \(n) W"
+        case "ftp": return g.target == nil ? "Get stronger" : "Raise FTP to \(n) W"
         case "rest": return "Rest at least \(n) \(n == "1" ? "day" : "days") a week"
         case "strength": return "\(n) strength \(n == "1" ? "session" : "sessions") a week"
         case "long": return "One long ride of \(n) hours"
@@ -51,9 +51,9 @@ struct GoalsView: View {
     private func add(_ type: String, _ start: Double?, _ plan: PlanView) {
         if start != nil || type == "ftp", let old = plan.goals.first(where: { $0.type == type }) { editing = old; return }
         var fields: [String: Any] = ["type": type, "name": type == "own" ? "My goal" : "My event"]
-        // An FTP worked out from a service's rides isn't copied into a goal, where nothing would say whose it was.
-        let ftp = plan.profile.ftpFrom == nil ? plan.profile.ftp ?? 200 : 200
-        if let target = type == "ftp" ? Double(ftp + 15) : start { fields["target"] = target }
+        // Without an FTP the goal works without a number. One worked out from a service's rides isn't copied into a goal, where nothing would say whose it was.
+        let ftp = plan.profile.ftpFrom == nil ? plan.profile.ftp : nil
+        if let target = type == "ftp" ? ftp.map({ Double($0 + 15) }) : start { fields["target"] = target }
         if type == "event" { fields["date"] = Dates.add(84, to: plan.today) }
         Task { if await model.change(Op("add_goal", fields)) { editing = model.plan?.goals.last { $0.type == type } } }
     }
@@ -111,7 +111,7 @@ private struct GoalEditor: View {
     private var changed: Goal { var g = goal; g.target = target; return g }
     private func save() {
         var fields: [String: Any] = ["id": goal.id]
-        if goal.target != nil { fields["target"] = target } else { fields["name"] = name }
+        if goal.type == "ftp" { if target >= 80 { fields["target"] = target } } else if goal.target != nil { fields["target"] = target } else { fields["name"] = name }
         if goal.type == "event" { fields["date"] = Dates.string(date); fields["flat"] = flat }
         Task { if await model.change(Op("update_goal", fields)) { dismiss() } }
     }

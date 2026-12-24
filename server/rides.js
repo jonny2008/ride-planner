@@ -59,11 +59,11 @@ export function rideFromFit(fit) {
   const s = fit.sessions?.[0], start = s && new Date(s.start_time ?? s.timestamp), sec = num(s?.total_timer_time) ?? num(s?.total_elapsed_time);
   if (/strava/i.test(fit.file_ids?.[0]?.manufacturer ?? fit.file_id?.manufacturer ?? '')) throw new UserError('That ride was recorded by Strava, whose terms don’t allow its data in an app with AI.');
   if (!s || isNaN(start) || !sec) throw new UserError('That file has no finished activity in it.');
-  const powers = (fit.records ?? []).map(r => num(r.power));
+  const powers = (fit.records ?? []).map(r => num(r.power)), beats = (fit.records ?? []).map(r => num(r.heart_rate)).filter(Boolean); // MyWhoosh leaves the averages out
   return {
     source: 'file', ext: start.toISOString(), start: stamp(start), name: 'Ride from file', sport: String(s.sport ?? 'cycling'), bike: isBike(s.sport ?? 'cycling'),
     min: Math.max(1, Math.round(sec / 60)), km: num(s.total_distance) ? +num(s.total_distance).toFixed(1) : null,
-    np: num(s.normalized_power) || normalizedPower(powers), hr: num(s.avg_heart_rate), tss: num(s.training_stress_score), best20: best20(powers),
+    np: num(s.normalized_power) || normalizedPower(powers), hr: num(s.avg_heart_rate) || (beats.length ? Math.round(beats.reduce((a, b) => a + b, 0) / beats.length) : null), tss: num(s.training_stress_score), best20: best20(powers),
   };
 }
 

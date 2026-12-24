@@ -27,21 +27,28 @@ final class PhoneCalendar: @unchecked Sendable {
     }
     func use(_ id: String, _ on: Bool) { if on { skipped.remove(id) } else { skipped.insert(id) } }
 
-    private struct Event: Encodable { let id: String; let title: String; let start: Double; let end: Double; let allDay: Bool; let calendar: String }
+    private struct Event: Encodable { let id: String; let title: String; let start: Double; let end: Double; let allDay: Bool; let away: Bool; let calendar: String }
+
+    /// Whether an event looks like somewhere to travel to. Only the answer goes to the plan, never the place. The same rule as `isAway` in server/calendar.js; ios/core/check.mjs compares the two.
+    private static let online = #"https?:|\b(online|virtual|remote|teams|zoom|webex|skype|google meet|phone|call|home|tbc|tba|n\/a)\b"#
+    private static func isAway(_ place: String?) -> Bool {
+        let text = String((place ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        return !text.isEmpty && text.range(of: online, options: [.regularExpression, .caseInsensitive]) == nil
+    }
 
     func events(from: Date, to: Date) -> String {
         let skipped = skipped, used = calendars.filter { !skipped.contains($0.calendarIdentifier) }
         guard !used.isEmpty else { return "[]" } // an empty list would mean every calendar
         let found = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: used))
-            .filter { $0.status != .canceled && $0.availability != .free && !declined($0) }
-            .map { Event(id: $0.calendarItemIdentifier, title: $0.title ?? "", start: $0.startDate.timeIntervalSince1970 * 1000, end: $0.endDate.timeIntervalSince1970 * 1000, allDay: $0.isAllDay, calendar: $0.calendar.title) }
+            .filter { $0.status != .canceled && $0.availability != .free && !declined($0) && !($0.notes?.contains("Planned by LegRoom") ?? false) } // sessions sent out from LegRoom aren't commitments
+            .map { Event(id: $0.calendarItemIdentifier, title: $0.title ?? "", start: $0.startDate.timeIntervalSince1970 * 1000, end: $0.endDate.timeIntervalSince1970 * 1000, allDay: $0.isAllDay, away: Self.isAway($0.location), calendar: $0.calendar.title) }
         return (try? JSONEncoder().encode(found)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
     }
     #if DEBUG
     /// Puts a made-up event in the simulator's calendar, to check that the plan sees it.
-    func addForChecks(_ title: String, from: Date, to: Date) throws {
+    func addForChecks(_ title: String, at place: String, from: Date, to: Date) throws {
         let event = EKEvent(eventStore: store)
-        event.title = title; event.startDate = from; event.endDate = to; event.calendar = store.defaultCalendarForNewEvents
+        event.title = title; event.location = place; event.startDate = from; event.endDate = to; event.calendar = store.defaultCalendarForNewEvents
         try store.save(event, span: .thisEvent)
     }
     #endif

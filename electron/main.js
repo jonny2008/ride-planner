@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, screen, session, shell, utilityProcess } from 'electron';
 import { PORT } from '../server/start.js';
-import { NAME } from '../server/name.js';
+import { NAME, TESTERS } from '../server/name.js';
 import { dataDir } from '../server/store.js';
 import { createUpdates } from './updates.js';
 
@@ -90,7 +90,7 @@ async function ready() {
       ipcMain.handle('updates:restart', own(() => updates.restart()));
       ipcMain.handle('updates:key', own(k => updates.setKey(k)));
       openWindow();
-      updates.start();
+      if (!TESTERS) updates.start(); // a tester's copy must not turn into the owner's
     } else app.quit();
   } catch (e) { dialog.showErrorBox(`${NAME} couldn’t start`, `${e.message}\n\nYour data is in ${dataDir()}`); app.quit(); }
 }

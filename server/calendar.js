@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import ical from 'node-ical';
 import { addDays, iso, parseDate } from '../shared/engine.js';
 import { UserError } from './errors.js';
+import { isOurs } from './files.js';
 
 const MAX = 15e6, STALE = 30 * 60e3;
 const parsed = new Map(); // feed id -> { fetched, data }
@@ -34,7 +35,7 @@ export async function refresh(store, { force = false } = {}) {
   }));
 }
 
-const text = v => String((v && typeof v === 'object' ? v.val : v) ?? '').trim().slice(0, 120);
+const text = (v, most = 120) => String((v && typeof v === 'object' ? v.val : v) ?? '').trim().slice(0, most);
 // Whether an event looks like somewhere to travel to. The plan only gets the answer. The place stays in the stored copy of the calendar.
 const ONLINE = /https?:|\b(online|virtual|remote|teams|zoom|webex|skype|google meet|phone|call|home|tbc|tba|n\/a)\b/i;
 export const isAway = place => { const p = text(place); return !!p && !ONLINE.test(p); };
@@ -51,7 +52,7 @@ export function eventsFor(store, dates) {
     let hit = parsed.get(feed.id);
     if (hit?.fetched !== feed.fetched) { hit = { fetched: feed.fetched, data: ical.sync.parseICS(feed.ics) }; parsed.set(feed.id, hit); }
     for (const e of Object.values(hit.data)) {
-      if (e?.type !== 'VEVENT' || !e.start) continue;
+      if (e?.type !== 'VEVENT' || !e.start || isOurs(e.uid, text(e.description, 4000))) continue; // sessions sent out from here aren't commitments
       let list;
       try { list = ical.expandRecurringEvent(e, { from, to, expandOngoing: true }); } catch { continue; }
       for (const x of list) {

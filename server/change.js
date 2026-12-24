@@ -2,7 +2,7 @@
 // Anything malformed is skipped, so it can never reach the plan.
 import { randomUUID } from 'node:crypto';
 import { same } from './sources.js';
-import { DAYS, GOAL_LIMITS, KINDS, clamp, dur, goalText, hm, parseDate, titleKey, toMin } from '../shared/engine.js';
+import { DAYS, GOAL_LIMITS, KINDS, LEVELS, clamp, dur, goalText, hm, parseDate, titleKey, toMin } from '../shared/engine.js';
 
 const HRV = ['low', 'unbalanced', 'balanced'], LEGS = ['heavy', 'ok', 'fresh'];
 const newId = p => p + randomUUID().slice(0, 8);
@@ -19,11 +19,14 @@ function goalFrom(c, old) {
   const type = old?.type ?? c.type, g = { id: old?.id ?? newId('g'), type };
   if (Object.hasOwn(GOAL_LIMITS, type)) {
     const t = number(c.target) ?? old?.target;
-    if (t == null) return null;
-    g.target = clamp(t, ...GOAL_LIMITS[type]);
+    if (t == null && type !== 'ftp') return null; // getting stronger works without a number
+    g.target = t == null ? null : clamp(t, ...GOAL_LIMITS[type]);
   } else if (type === 'event') {
     g.name = String(has(c.name) ? c.name : old?.name ?? 'My event').trim().slice(0, 80) || 'My event';
     g.date = parseDate(c.date) ? c.date : old?.date ?? '';
+    const start = c.start === undefined ? old?.start : toMin(c.start) ?? undefined, minutes = c.minutes === undefined ? old?.minutes : number(c.minutes) ? clamp(Math.round(number(c.minutes) / 15) * 15, 30, 720) : undefined;
+    if (start !== undefined) g.start = start; // left out, an event is taken to start at 09:00 and last four hours
+    if (minutes !== undefined) g.minutes = minutes;
     g.flat = typeof c.flat === 'boolean' ? c.flat : old?.flat ?? false;
   } else if (type === 'own') {
     g.name = String(has(c.name) ? c.name : old?.name ?? '').trim().slice(0, 160);
@@ -37,7 +40,7 @@ const ops = {
     const g = goalFrom(c);
     if (!g) return;
     const old = Object.hasOwn(GOAL_LIMITS, g.type) && s.goals.find(x => x.type === g.type);
-    if (old) { if (old.target !== g.target) delete old.from; old.target = g.target; } else if (s.goals.length < 20) c.first === true ? s.goals.unshift(g) : s.goals.push(g); else return;
+    if (old) { if (g.target == null) return; if (old.target !== g.target) delete old.from; old.target = g.target; } else if (s.goals.length < 20) c.first === true ? s.goals.unshift(g) : s.goals.push(g); else return;
     return (old ? 'Goal changed: ' : 'New goal: ') + goalText(g);
   },
   update_goal(s, c) {
@@ -68,6 +71,22 @@ const ops = {
     if (c.away === true) s.away = { ...s.away, [titleKey(e.title)]: true };
     return `Added to ${dayName(e.date, x.today)}: ${e.title}, ${hm(a)} to ${hm(b)}`;
   },
+  // Work, lectures or anything else at the same time every week. Each week's one can still be ignored or marked by itself, like a calendar event.
+  add_routine(s, c) {
+    const a = toMin(c.start), b = toMin(c.end), days = [...new Set(Array.isArray(c.days) ? c.days : [])].filter(d => Number.isInteger(d) && d >= 0 && d < 7).sort();
+    if (!days.length || a == null || b == null || b <= a || (s.routine ??= []).length >= 40) return;
+    const e = { id: newId('r'), title: String(c.title || 'Busy').trim().slice(0, 80) || 'Busy', days, start: a, end: b, draining: c.draining === true };
+    s.routine.push(e);
+    if (c.away === true) s.away = { ...s.away, [titleKey(e.title)]: true };
+    return `Every week: ${e.title}, ${hm(a)} to ${hm(b)}`;
+  },
+  remove_routine(s, c) {
+    const e = s.routine?.find(e => e.id === c.id);
+    if (!e) return;
+    s.routine = s.routine.filter(x => x !== e);
+    for (const k of Object.keys(s.marks)) if (k.startsWith(e.id + '@')) delete s.marks[k];
+    return `No longer every week: ${e.title}`;
+  },
   // Events the rider typed in are deleted. Events from a linked calendar are only ignored here, never changed there.
   remove_event(s, c, x) {
     const own = s.events.find(e => e.id === c.id);
@@ -87,7 +106,7 @@ const ops = {
     const own = s.events.find(e => e.id === c.id), e = own ?? x.calendar.find(e => e.id === c.id);
     if (!e) return;
     if (own) own.draining = c.draining;
-    else if (c.draining) s.marks[e.id] = { ...s.marks[e.id], draining: true, date: e.date };
+    else if (c.draining || e.repeat) s.marks[e.id] = { ...s.marks[e.id], draining: c.draining, date: e.date };
     else delete s.marks[e.id];
     return `${e.title} ${c.draining ? 'marked as draining' : 'is no longer marked as draining'}`;
   },
@@ -114,22 +133,24 @@ const ops = {
   checkin(s, c, x) {
     const k = { ...s.checks[x.today] }, sleep = number(c.sleep);
     let hit = false;
+    for (const f of ['sleep', 'hrv', 'legs']) if (c[f] === null && k[f] != null) { delete k[f]; hit = true; } // taken back
     if (sleep != null) { k.sleep = clamp(sleep, 0, 14); hit = true; }
     if (HRV.includes(c.hrv)) { k.hrv = c.hrv; hit = true; }
     if (LEGS.includes(c.legs)) { k.legs = c.legs; hit = true; }
     if (!hit) return;
     if (k.from) k.from = Object.fromEntries(Object.entries(k.from).filter(([f]) => k[f] === s.checks[x.today][f])); // a new answer is the rider's own
-    s.checks[x.today] = k;
+    if (['sleep', 'hrv', 'legs'].some(f => k[f] != null)) s.checks[x.today] = k; else delete s.checks[x.today];
     return 'This morning’s check-in updated';
   },
   clear_checkin(s, c, x) { if (s.checks[x.today]) { delete s.checks[x.today]; return 'Check-in cleared'; } },
-  profile(s, c) {
+  profile(s, c, x) {
     const p = s.profile, was = JSON.stringify(p), old = { ...p };
     const ftp = p.ftp;
     if (c.ftp === null) p.ftp = null; else if (number(c.ftp)) p.ftp = clamp(Math.round(number(c.ftp)), 80, 500);
     if (p.ftp !== ftp) delete p.ftpFrom; // a number the rider typed is their own
     if (c.maxHr === null) p.maxHr = null; else if (number(c.maxHr)) p.maxHr = clamp(Math.round(number(c.maxHr)), 120, 230);
-    for (const f of ['power', 'trainer', 'indoors', 'dark', 'cycleIn']) if (typeof c[f] === 'boolean') p[f] = c[f];
+    for (const f of ['power', 'trainer', 'indoors', 'dark', 'cycleIn', 'hrv']) if (typeof c[f] === 'boolean') p[f] = c[f];
+    if (c.level === null) p.level = p.levelFrom = null; else if (typeof c.level === 'string' && Object.hasOwn(LEVELS, c.level) && c.level !== p.level) { p.level = c.level; p.levelFrom = x.today; }
     if (['any', 'morning', 'evening'].includes(c.prefer)) p.prefer = c.prefer;
     if (['none', 'light', 'any'].includes(c.wet)) p.wet = c.wet;
     if (number(c.indoorMax)) p.indoorMax = clamp(Math.round(number(c.indoorMax) / 15) * 15, 60, 300);
@@ -138,6 +159,7 @@ const ops = {
     if (b - a >= 60) { p.earliest = a; p.latest = b; }
     if (c.lat === null) { p.lat = p.lon = null; p.place = ''; }
     if (number(c.lat) != null && number(c.lon) != null && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180) { p.lat = number(c.lat); p.lon = number(c.lon); p.place = String(c.place ?? '').slice(0, 120); }
+    if (c.hrv === false && s.checks[x.today]?.hrv) ops.checkin(s, { hrv: null }, x);
     if (p.from) p.from = Object.fromEntries(Object.entries(p.from).filter(([k]) => p[k] === old[k])); // the same goes for these
     return JSON.stringify(p) === was ? undefined : 'Your details updated';
   },

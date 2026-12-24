@@ -79,6 +79,7 @@ private struct DayRow: View {
                     Text(detail).font(.small).foregroundStyle(day.isClash ? Color.ink : .mute).monospacedDigit()
                 }
                 DayTrack(day: day)
+                if let ride = day.commute, ride > 0 { Text("Cycling there and back, \(Clock.length(ride))").font(.small).foregroundStyle(Color.mute) }
             }
         }
         .padding(.vertical, 6)
