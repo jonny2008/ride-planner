@@ -17,6 +17,7 @@ Read `README.md` for how the app works and how to run it. `npm test` runs every 
 - Never use Garmin data to test, evaluate or train an AI.
 - Every other connected service follows the same rule, for its own switch. `server/sources.js` lists them. A service marked `ai: 'never'` only shapes the plan. Check a service's current terms on AI before adding it.
 - Anything saved from a service's data, such as an accepted FTP estimate, remembers its source and goes through `stateFor` in `server/sources.js` before an AI sees it.
+- No credit to Claude in commits, pull requests, releases or the website: no co-author lines, session links or "Generated with" lines. Commit with `jonny2008 <46297198+jonny2008@users.noreply.github.com>` as the author. What the app and website say about the AI they use, and what it is sent, stays.
 - Never put a GitHub token or any other key in the app. The rider adds their own update key.
 - Keep Electron code in `electron/`. The iPhone app runs `server/` and `shared/` too.
 - No Strava data. Its terms don't allow AI use. That includes Strava data arriving through another service or in a file Strava made.
