@@ -185,7 +185,7 @@ footer .btn+.legal{margin-top:56px}
 /* Privacy and missing pages */
 .words{max-width:calc(68ch + 2*var(--gutter))}
 .words h2{font-size:27px;margin:40px 0 10px}
-.words p+p,.words ul{margin-top:12px}
+.words p+p,.words ul,.words ul+p{margin-top:12px}
 .words li{padding-left:18px;text-indent:-18px;margin-top:8px}
 .words li::before{content:"";display:inline-block;width:6px;height:6px;margin-right:12px;border-radius:50%;background:var(--ink);vertical-align:middle}
 
