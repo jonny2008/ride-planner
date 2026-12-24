@@ -12,6 +12,6 @@
   "durable_objects": { "bindings": [{ "name": "ALLOWANCE", "class_name": "Allowance" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Allowance"] }],
   // Cloudflare gives 10,000 "neurons" a day free, and a message used 53 to 110 in tests with a short, made-up week.
-  // A full week is longer: up to about 190 is an estimate, which 50 messages stay inside.
+  // A full made-up week used about 135, measured on 24 December 2026, so 50 messages stay inside it.
   "vars": { "PER_RIDER": "15", "EVERYONE": "50" }
 }
