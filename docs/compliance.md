@@ -54,6 +54,9 @@ Where a row has no link, the detail was read on 22 December 2026 and is in the R
 | Get explicit permission before personal data goes to an outside AI, link a privacy policy in the app, and keep health data out of iCloud. TestFlight builds should follow these too | [Apple 2.2, 5.1.1 to 5.1.3](https://developer.apple.com/app-store/review/guidelines/) | 23 Dec 2026 |
 | A privacy notice must give identity and contact, purposes, lawful basis, recipients, transfers, retention, rights (objecting shown separately) and the ICO | [ICO](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide) | 23 Dec 2026 |
 | Acknowledge a data protection complaint within 30 days, then look into it and give the outcome without undue delay | [ICO](https://ico.org.uk/for-organisations/how-to-deal-with-data-protection-complaints) | 23 Dec 2026 |
+| WHOOP: written approval before any public statement that names it (5.1, 5.2) | [WHOOP API terms](https://developer.whoop.com/api-terms-of-use/) | 24 Dec 2026 |
+| Polar: its name may say what works together (7.3), but marketing with its name or logo needs written consent (7.4) | [Polar API agreement](https://www.polar.com/en/legal/polar-api-agreement) | 24 Dec 2026 |
+| Microsoft: plain product names are fine, its logos and icons need a licence | [Microsoft](https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks) | 24 Dec 2026 |
 | Hold evidence for factual advertising claims, don't exaggerate, and don't let the small print contradict the headline. Matters for "science backed" on the website. Read through a tool that paraphrased it | [CAP Code, section 3](https://www.asa.org.uk/type/non_broadcast/code_section/03.html) | 24 Dec 2026 |
 | Cloudflare bot protection and challenges set cookies | [Cloudflare](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/) | 23 Dec 2026 |
 
