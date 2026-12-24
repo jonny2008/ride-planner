@@ -18,7 +18,7 @@ export function eventsFor(store, dates) {
     if (!(start < b && (end > a || +start === +end && start >= a))) continue;
     const mins = t => t.getHours() * 60 + t.getMinutes(), s = e.allDay || start < a ? 0 : mins(start), f = e.allDay ? 0 : end >= b ? 1440 : mins(end);
     if (!e.allDay && f <= s) continue;
-    out[date].push({ id: 'c' + mark([e.id, iso(start), date, s].join('|')), title: String(e.title || 'Busy').trim().slice(0, 120) || 'Busy', start: s, end: f, allDay: e.allDay, calendar: e.calendar });
+    out[date].push({ id: 'c' + mark([e.id, iso(start), date, s].join('|')), title: String(e.title || 'Busy').trim().slice(0, 120) || 'Busy', start: s, end: f, allDay: e.allDay, away: !e.allDay && !!e.away, calendar: e.calendar });
   }
   return out;
 }

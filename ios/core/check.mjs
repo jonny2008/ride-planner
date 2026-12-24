@@ -41,9 +41,26 @@ function phone({ net = () => ({ status: 404, text: '' }), events = [] } = {}) {
 }
 const at = (date, h, m = 0) => +E.parseDate(date) + (h * 60 + m) * 6e4;
 
+test('travel to events away from home is kept free, and the phone tells them apart as the computer does', async () => {
+  const day = E.addDays(next, 1), p = phone({ events: [{ id: 'a', title: 'Lecture', start: at(day, 9), end: at(day, 17), allDay: false, away: true, calendar: 'University' }, { id: 'b', title: 'Call', start: at(E.addDays(next, 2), 9), end: at(E.addDays(next, 2), 17), allDay: false, away: false, calendar: 'University' }] });
+  await p.setup();
+  const set = fields => p.call('POST', '/api/change', { week: next, changes: [{ op: 'profile', ...fields }] });
+  const v = await set({ travel: 40, cycleIn: false, wet: 'none', dark: true, indoorMax: 90 }), [, tue, wed] = v.days;
+  assert.deepEqual([tue.events[0].away, wed.events[0].away], [true, false]);
+  assert.deepEqual(tue.trips.map(t => [t.start, t.end]), [[500, 540], [1020, 1060]]); assert.equal(wed.trips, undefined);
+  assert.deepEqual(Object.keys(v.around).sort(), ['indoors', 'outside', 'town', 'travel']);
+  const w = await p.call('POST', '/api/change', { week: next, changes: [{ op: 'mark_away', id: tue.events[0].id, away: false }] });
+  assert.equal(w.days[1].trips, undefined);
+  assert.equal((await set({ travel: 0 })).profile.travel, null);
+  assert.deepEqual(p.logs, []);
+  // The place stays in Swift, so the rule is written there too. Both must read the same.
+  const read = (file, rule) => readFileSync(new URL(file, import.meta.url), 'utf8').match(rule)[1];
+  assert.equal(read('../RidePlanner/Core/PhoneCalendar.swift', /online = #"(.+)"#/), read('../../server/calendar.js', /ONLINE = \/(.+)\/i;/));
+});
+
 test('the week is built from the iPhone calendar by the shared rules', async () => {
   const day = E.addDays(next, 2), p = phone({ events: [
-    { id: 'a', title: 'Lecture', start: at(day, 9), end: at(day, 17), allDay: false, calendar: 'University' },
+    { id: 'a', title: 'Lecture', start: at(day, 9), end: at(day, 17), allDay: false, away: true, calendar: 'University' },
     { id: 'b', title: 'Trip', start: at(E.addDays(next, 3), 0), end: at(E.addDays(next, 4), 0) - 1000, allDay: true, calendar: 'Home' },
     { id: 'c', title: 'Night shift', start: at(E.addDays(next, 4), 22), end: at(E.addDays(next, 5), 6), allDay: false, calendar: 'Work' }] });
   assert.equal((await p.call('GET', '/api/view')).setup, false);

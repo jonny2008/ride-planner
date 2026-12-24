@@ -60,9 +60,9 @@ enum Demo {
             do {
                 let start = Calendar.current.startOfDay(for: .now).addingTimeInterval(86400 + 19 * 3600)
                 func found() async -> Event? { await model.comeBack(); await model.load(Dates.string(start)); return model.plan?.days.flatMap(\.events).first { $0.title == "Dentist" } }
-                if await found() == nil { try model.calendarForChecks.addForChecks("Dentist", from: start, to: start.addingTimeInterval(3600)) }
+                if await found() == nil { try model.calendarForChecks.addForChecks("Dentist", at: "High Street", from: start, to: start.addingTimeInterval(3600)) }
                 let found = await found()
-                print("DEMO calendar", found?.start == 1140 ? "ok" : "FAIL")
+                print("DEMO calendar", found?.start == 1140 && found?.away == true ? "ok" : "FAIL")
                 await model.load()
             } catch { print("DEMO calendar FAIL", error) }
         } else { print("DEMO calendar not checked, access", model.calendarAllowed) }
