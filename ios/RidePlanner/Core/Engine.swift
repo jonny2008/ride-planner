@@ -101,6 +101,15 @@ final class Engine: @unchecked Sendable {
         let answer: @convention(block) (Int, Int, String, String) -> Void = { [weak self] id, status, body, _ in
             self?.waiting.removeValue(forKey: id)?.resume(returning: (status, Data(body.utf8)))
         }
+        let seal: @convention(block) (String, String, String) -> String? = { Lock.seal($1, key: $0, about: $2) }
+        let unseal: @convention(block) (String, String, String) -> String? = { Lock.open($1, key: $0, about: $2) }
+        let talk: @convention(block) (Int, String) -> Void = { [weak self] id, request in
+            guard let queue = self?.queue else { return }
+            queue.async { // never answered before the planner has finished asking
+                WireCall.start(request, on: queue) { [weak self] text in _ = self?.context.objectForKeyedSubscript("__talked")?.call(withArguments: [id, text ?? NSNull()]) }
+            }
+        }
+        add("seal", seal); add("unseal", unseal); add("talk", talk)
         add("log", log); add("uuid", uuid); add("sql", sql); add("secrets", secrets); add("saveSecrets", saveSecrets)
         add("events", events); add("timer", timer); add("fetch", fetch); add("stopFetch", stopFetch); add("answer", answer)
         return host

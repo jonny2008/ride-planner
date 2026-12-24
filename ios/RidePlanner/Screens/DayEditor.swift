@@ -15,7 +15,7 @@ struct DayEditor: View {
                         if !day.segments.isEmpty { EffortProfile(segments: day.segments, description: day.target).frame(height: 80).padding(.bottom, 6).listRowSeparator(.hidden); Text(day.target) }
                     }
                     if day.fixed { Section { Text("This comes from your event goal. Change the date there to move it.") } } else if !day.isPast { session(day, plan) }
-                    commitments(day, open: day.date >= plan.today)
+                    commitments(day, open: day.date >= plan.today, travels: plan.profile.travel != nil)
                     Section(header: Heading("Why this")) {
                         ForEach(Array(day.reasons.enumerated()), id: \.offset) { _, reason in
                             let words = VStack(alignment: .leading, spacing: 2) { ReasonTitle(text: reason[0]); Text(reason[1]).font(.small).foregroundStyle(Color.mute) }
@@ -63,15 +63,19 @@ struct DayEditor: View {
         } header: { Heading("Session") } footer: { Footnote(day.isClash ? "There is no free time for this. Try a shorter ride or another day." : day.isLocked ? "Fixed by you. The rest of the week is planned around it." : "") }
     }
 
-    private func commitments(_ day: Day, open: Bool) -> some View {
+    private func commitments(_ day: Day, open: Bool, travels: Bool) -> some View {
         Section {
             ForEach(day.events) { event in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(event.title).font(.strong)
                     Text(event.allDay == true ? "All day" : "\(Clock.time(event.start)) to \(event.end == 1440 ? "midnight" : Clock.time(event.end))").font(.small).foregroundStyle(Color.mute)
                     if open { Toggle("Draining, so keep the riding easy", isOn: Binding(get: { event.draining ?? false }, set: { on in Task { await model.change(Op("mark_event", ["id": event.id, "draining": on])) } })).font(.small) }
+                    if open, travels, event.allDay != true { Toggle("Away from home, so keep travel time free", isOn: Binding(get: { event.away ?? false }, set: { on in Task { await model.change(Op("mark_away", ["id": event.id, "away": on])) } })).font(.small) }
                 }
-                .swipeActions { if open { Button(event.own == true ? "Remove" : "Ignore", role: event.own == true ? .destructive : nil) { Task { await model.change(Op("remove_event", ["id": event.id])) } } } }
+                .swipeActions {
+                    if open, let weekly = event.repeat { Button("Stop every week", role: .destructive) { Task { await model.change(Op("remove_routine", ["id": weekly])) } } }
+                    if open { Button(event.own == true ? "Remove" : "Ignore", role: event.own == true ? .destructive : nil) { Task { await model.change(Op("remove_event", ["id": event.id])) } } }
+                }
             }
             if day.events.isEmpty { Text("Nothing booked").foregroundStyle(Color.mute) }
             if day.ignored > 0 { Button("Bring back \(many(day.ignored, "ignored event"))") { Task { await model.change(Op("restore_events", ["date": date])) } } }
@@ -88,6 +92,7 @@ private struct NewCommitment: View {
     @State private var start = Clock.date(1080)
     @State private var end = Clock.date(1140)
     @State private var draining = false
+    @State private var away = false
 
     var body: some View {
         NavigationStack {
@@ -95,13 +100,16 @@ private struct NewCommitment: View {
                 TextField("What is it?", text: $title)
                 DatePicker("From", selection: $start, displayedComponents: .hourAndMinute)
                 DatePicker("To", selection: $end, displayedComponents: .hourAndMinute)
-                Section { Toggle("It will be draining", isOn: $draining) } footer: { Footnote(Clock.minutes(end) <= Clock.minutes(start) ? "The end needs to be after the start." : "Kept in \(Product.name) only.") }
+                Section {
+                    Toggle("It will be draining", isOn: $draining)
+                    if model.plan?.profile.travel != nil { Toggle("It’s away from home", isOn: $away) }
+                } footer: { Footnote(Clock.minutes(end) <= Clock.minutes(start) ? "The end needs to be after the start." : "Not added to your iPhone calendar. If you use the AI, it gets the title and times.") }
             }
             .navigationTitle("New commitment").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") { Task { if await model.change(Op("add_event", ["date": date, "title": title, "start": Clock.time(Clock.minutes(start)), "end": Clock.time(Clock.minutes(end)), "draining": draining])) { dismiss() } } }
+                    Button("Add") { Task { if await model.change(Op("add_event", ["date": date, "title": title, "start": Clock.time(Clock.minutes(start)), "end": Clock.time(Clock.minutes(end)), "draining": draining, "away": away])) { dismiss() } } }
                         .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || Clock.minutes(end) <= Clock.minutes(start))
                 }
             }

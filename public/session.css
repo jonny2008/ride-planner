@@ -4,6 +4,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 #take{width:min(720px,calc(100vw - 32px));max-height:calc(100dvh - 64px);overflow-y:auto;overscroll-behavior:contain}
 #take .gap{width:100%;flex-wrap:nowrap}#t-note{width:100%;padding:10px 14px;background:var(--pale);border-radius:8px}#t-note:empty{display:none}#take .stack{justify-items:start}#take fieldset{width:100%}#take input:disabled+span{color:var(--mute);opacity:.6}#take input:disabled{cursor:default}
 #take details{margin:0;border-top:1.5px solid var(--line)}#take details:last-child{border-bottom:1.5px solid var(--line)}#take details>div{padding:0 0 18px}
+.how{list-style:decimal;padding-left:22px;display:grid;gap:6px}
 .steps{list-style:none;margin:0;padding:0;width:100%}.steps li{display:grid;grid-template-columns:minmax(96px,1fr) 80px minmax(0,2.4fr);gap:4px 12px;padding:5px 10px;border-left:4px solid var(--busy)}.steps li.work{border-color:var(--hard)}.steps b{font-weight:600}
 #guide{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:max(20px,var(--bar,0px)) var(--pad) 24px;overflow-y:auto}
 #guide[open]{display:grid;grid-template-rows:auto 1fr auto auto;gap:16px}

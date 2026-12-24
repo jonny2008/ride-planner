@@ -1,5 +1,6 @@
 // Talks to the services that share the "chat completions" format. Claude goes through its own SDK in coach.js.
 import { UserError } from './errors.js';
+import { includedUrl } from './providers.js';
 
 const base = p => (process.env[`RIDE_PLANNER_${p.id.toUpperCase()}_URL`] ?? p.base).replace(/\/$/, '');
 const badKey = (status, text) => status === 401 || status === 403 || status === 400 && /api.?key/i.test(text);
@@ -50,4 +51,26 @@ export async function complete(p, { key, system, messages, schema, signal }) {
   if (c?.message?.refusal || c?.finish_reason === 'content_filter') throw new UserError(`${p.who} declined to answer that one. Try asking in a different way.`, 422);
   if (c?.finish_reason === 'length') throw new UserError('That answer was cut short. Try again.', 502);
   return typeof out === 'string' ? out : Array.isArray(out) ? out.map(x => x?.text ?? '').join('') : '';
+}
+
+// The chat that needs no key. `install` is a random number for this copy of the app, used only to count today's messages.
+const LIMITS = {
+  rider: 'You’ve used today’s free messages. You get more tomorrow, or you can add your own AI key in Settings.',
+  everyone: 'The free AI has reached its limit for today. Try again tomorrow, or add your own AI key in Settings.',
+  fast: 'That was a lot of messages at once. Wait a minute and try again.',
+  long: 'That is too much for the free AI in one go. Clear the chat and try again.',
+};
+export async function completeIncluded(p, { install, messages, signal }) {
+  const limit = AbortSignal.timeout(90e3); let res, data;
+  try {
+    res = await fetch(includedUrl() + '/v1/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LegRoom-Install': install }, body: JSON.stringify({ messages }), signal: signal ? AbortSignal.any([signal, limit]) : limit });
+    data = await res.json().catch(() => null);
+  } catch {
+    if (signal?.aborted) throw new UserError('Stopped.', 499);
+    throw new UserError(limit.aborted ? 'The AI took too long to answer. Try again.' : 'The AI couldn’t be reached. Check your connection.', 502);
+  }
+  if (res.ok && typeof data?.text === 'string') return data.text;
+  if (Object.hasOwn(LIMITS, data?.code ?? '')) throw new UserError(LIMITS[data.code], data.code === 'long' ? 413 : 429);
+  console.error('Included AI error', res.status, data?.code);
+  throw new UserError(data?.code === 'old' ? 'This version of the app is too old for the free AI. Update it and try again.' : 'The AI couldn’t answer that. Try again.', 502);
 }

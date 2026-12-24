@@ -15,6 +15,7 @@ final class AppModel {
     private(set) var calendars: [CalendarChoice] = []
     private(set) var calendarAllowed = false
     private(set) var calendarRefused = false
+    private(set) var link: Link?
     private(set) var startProblem: String?
     private(set) var syncing: Set<String> = []
     /// The message being answered, and why the last one failed.
@@ -30,6 +31,8 @@ final class AppModel {
     private var chat: Task<Void, Never>?
     private var watching = false
     private var linking: Task<Void, Never>?
+    private var following: Task<Void, Never>?
+    private var nudging: Task<Void, Never>?
     private var linked: Int?
 
     // MARK: - Starting
@@ -112,6 +115,40 @@ final class AppModel {
             links = answer.links; linked = ref
         }
     }
+    /// Keeps in step with the linked computer while the app is on screen.
+    func follow(_ on: Bool) {
+        following?.cancel()
+        guard on else { following = nil; return }
+        following = Task { while !Task.isCancelled { await syncComputer(); try? await Task.sleep(for: .seconds(15)) } }
+    }
+    /// Sends a change on after a short pause, so a run of them goes once.
+    private func nudge() {
+        guard link?.on == true else { return }
+        nudging?.cancel()
+        nudging = Task { try? await Task.sleep(for: .seconds(1.5)); if !Task.isCancelled { await syncComputer() } }
+    }
+    private func syncComputer() async {
+        guard engine != nil else { return }
+        if link == nil { link = try? await send("GET", "/api/link") }
+        guard link?.on == true else { return }
+        await syncNow()
+    }
+    func syncNow() async {
+        let before = link?.rev
+        // A computer that is off is normal, so the reason only shows on the sync screen.
+        if let now: Link = try? await send("POST", "/phone/link/sync") { link = now } else { link = try? await send("GET", "/api/link") }
+        if link?.rev != before, asking == nil { await load(plan?.monday); if rides != nil { await loadRides() } }
+    }
+    func pair(_ code: String, keep: String) async -> Bool {
+        let done = await attempt { link = try await send("POST", "/phone/link", ["code": code, "keep": keep]) }
+        if done { await load(); await loadSettings(); follow(true); note = "Linked to your computer" }
+        return done
+    }
+    func unpair() async {
+        await attempt { link = try await send("DELETE", "/api/link") }
+        await load(plan?.monday); await loadSettings()
+    }
+
     func comeBack() async {
         guard engine != nil, asking == nil else { return }
         engine?.calendarChanged()
@@ -126,13 +163,14 @@ final class AppModel {
             let next: PlanView = try await send("POST", "/api/change", ["week": plan?.monday ?? "", "changes": ops.map(\.fields)])
             withAnimation(.snappy) { plan = next }
             await planReminders()
+            nudge()
         }
     }
     func swap(_ a: String, _ b: String) async {
-        await attempt { let next: PlanView = try await send("POST", "/api/swap", ["week": plan?.monday ?? "", "a": a, "b": b]); withAnimation(.snappy) { plan = next } }
+        await attempt { let next: PlanView = try await send("POST", "/api/swap", ["week": plan?.monday ?? "", "a": a, "b": b]); withAnimation(.snappy) { plan = next }; nudge() }
     }
     func undo() async {
-        await attempt { let next: PlanView = try await send("POST", "/api/undo", ["week": plan?.monday ?? ""]); withAnimation(.snappy) { plan = next } }
+        await attempt { let next: PlanView = try await send("POST", "/api/undo", ["week": plan?.monday ?? ""]); withAnimation(.snappy) { plan = next }; nudge() }
     }
     func dismissChanged() { withAnimation { plan?.changed = nil } }
 
@@ -174,6 +212,7 @@ final class AppModel {
             let next: PlanView = try await send("POST", "/api/chat/\(message.id)", ["week": plan?.monday ?? "", "use": use])
             withAnimation(.snappy) { plan = next }
             await planReminders()
+            nudge()
         }
     }
     func clearChat() async { await attempt { plan = try await send("DELETE", "/api/chat?week=\(plan?.monday ?? "")") } }
@@ -194,7 +233,7 @@ final class AppModel {
         if let last { problem = last } else { note = many(added, "ride") + " imported" }
         await afterRides()
     }
-    private func afterRides() async { trends = try? await send("GET", "/api/trends"); await load(plan?.monday) }
+    private func afterRides() async { trends = try? await send("GET", "/api/trends"); await load(plan?.monday); nudge() }
 
     /// Asks the planner to use its own FTP estimate, so it knows which service's rides the number came from.
     func useEstimate() async {
@@ -221,7 +260,7 @@ final class AppModel {
     // MARK: - Settings
 
     func loadScience() async { if science == nil { await attempt { science = try await send("GET", "/api/science") } } }
-    func loadSettings() async { await attempt { settings = try await send("GET", "/api/settings") } }
+    func loadSettings() async { await attempt { settings = try await send("GET", "/api/settings"); link = settings?.link } }
     func setting(_ method: String, _ path: String, _ body: [String: Any]? = nil) async -> Bool {
         let done = await attempt { settings = try await send(method, path, body) }
         if !done { settings = try? await send("GET", "/api/settings") }
@@ -253,7 +292,7 @@ final class AppModel {
             UNUserNotificationCenter.current().removeAllDeliveredNotifications()
             for key in ["aiAgreed", "skippedCalendars", Reminders.onKey, Reminders.timeKey] { UserDefaults.standard.removeObject(forKey: key) }
             draft = ""; chatProblem = nil
-            rides = nil; trends = nil; settings = nil; links = nil; tab = .today
+            rides = nil; trends = nil; settings = nil; link = nil; links = nil; tab = .today
             await load()
         }
     }

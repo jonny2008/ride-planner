@@ -5,10 +5,15 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
+import { connect } from 'node:net';
 import vm from 'node:vm';
 import * as E from '../../shared/engine.js';
 import * as coach from '../../server/coach.js';
 import { provider } from '../../server/providers.js';
+import { createApp } from '../../server/app.js';
+import { createDoor } from '../../server/door.js';
+import { open, seal } from '../../server/seal.js';
+import { openStore } from '../../server/store.js';
 
 const code = readFileSync(new URL('../RidePlanner/Resources/core.js', import.meta.url), 'utf8');
 const today = E.iso(new Date()), monday = E.mondayOf(today), next = E.addDays(monday, 7);
@@ -29,21 +34,42 @@ function phone({ net = () => ({ status: 404, text: '' }), events = [] } = {}) {
     timer: (n, ms) => { setTimeout(() => ctx.__timer(n), ms).unref(); },
     fetch(n, json) { const r = JSON.parse(json); sent.push(r); Promise.resolve(net(r)).then(x => x && ctx.__fetched(n, JSON.stringify({ headers: {}, ...x }))); },
     stopFetch() {},
+    // What Swift does in Core/Wire.swift, with the same layout.
+    seal: (k, text, about) => Buffer.from(k, 'base64').length === 32 ? seal(Buffer.from(k, 'base64').toString('base64url'), text, about) : null,
+    unseal: (k, sealed, about) => open(Buffer.from(k, 'base64').toString('base64url'), sealed, about),
+    talk(n, json) { const { port, text, hosts, wait } = JSON.parse(json); assert.ok(hosts.length && wait > 0); let got = ''; const s = connect(port, '127.0.0.1', () => s.write(text + '\n')); s.on('data', d => { got += d; }).on('end', () => ctx.__talked(n, got.trim())).on('error', () => ctx.__talked(n, null)); },
     answer: (n, status, body, type) => { const f = waiting.get(n); waiting.delete(n); f({ status, type, json: type === 'application/json' ? JSON.parse(body) : body }); },
   };
   const ctx = vm.createContext({ host });
   for (const k of ['fetch', 'setTimeout', 'URL', 'structuredClone', 'TextEncoder', 'process', 'Buffer', 'console']) if (k !== 'console') assert.equal(vm.runInContext('typeof ' + k, ctx), 'undefined', k);
   vm.runInContext(code, ctx);
   const raw = (method, url, body, binary = false) => { const n = ++id; return { id: n, done: new Promise(ok => { waiting.set(n, ok); ctx.planner.call(n, method, url, body, binary); }) }; };
-  const call = async (method, url, body) => { const r = await raw(method, url, body === undefined ? null : JSON.stringify(body)).done; assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
+  const call = async (method, url, body) => { const r = await raw(method, url, body === undefined ? null : JSON.stringify(body)).done; assert.equal(r.status, 200, JSON.stringify(r.json) + logs.join()); return r.json; };
   const setup = () => call('POST', '/api/change', { changes: [{ op: 'profile', ftp: 240, power: true, trainer: true }, { op: 'add_goal', type: 'hours', target: 6 }, { op: 'add_goal', type: 'rest', target: 1 }, { op: 'finish_setup' }] });
   return { db, sent, logs, ctx, raw, call, setup, secrets: () => secrets };
 }
 const at = (date, h, m = 0) => +E.parseDate(date) + (h * 60 + m) * 6e4;
 
+test('travel to events away from home is kept free, and the phone tells them apart as the computer does', async () => {
+  const day = E.addDays(next, 1), p = phone({ events: [{ id: 'a', title: 'Lecture', start: at(day, 9), end: at(day, 17), allDay: false, away: true, calendar: 'University' }, { id: 'b', title: 'Call', start: at(E.addDays(next, 2), 9), end: at(E.addDays(next, 2), 17), allDay: false, away: false, calendar: 'University' }] });
+  await p.setup();
+  const set = fields => p.call('POST', '/api/change', { week: next, changes: [{ op: 'profile', ...fields }] });
+  const v = await set({ travel: 40, cycleIn: false, wet: 'none', dark: true, indoorMax: 90 }), [, tue, wed] = v.days;
+  assert.deepEqual([tue.events[0].away, wed.events[0].away], [true, false]);
+  assert.deepEqual(tue.trips.map(t => [t.start, t.end]), [[500, 540], [1020, 1060]]); assert.equal(wed.trips, undefined);
+  assert.deepEqual(Object.keys(v.around).sort(), ['indoors', 'outside', 'town', 'travel']);
+  const w = await p.call('POST', '/api/change', { week: next, changes: [{ op: 'mark_away', id: tue.events[0].id, away: false }] });
+  assert.equal(w.days[1].trips, undefined);
+  assert.equal((await set({ travel: 0 })).profile.travel, null);
+  assert.deepEqual(p.logs, []);
+  // The place stays in Swift, so the rule is written there too. Both must read the same.
+  const read = (file, rule) => readFileSync(new URL(file, import.meta.url), 'utf8').match(rule)[1];
+  assert.equal(read('../RidePlanner/Core/PhoneCalendar.swift', /online = #"(.+)"#/), read('../../server/calendar.js', /ONLINE = \/(.+)\/i;/));
+});
+
 test('the week is built from the iPhone calendar by the shared rules', async () => {
   const day = E.addDays(next, 2), p = phone({ events: [
-    { id: 'a', title: 'Lecture', start: at(day, 9), end: at(day, 17), allDay: false, calendar: 'University' },
+    { id: 'a', title: 'Lecture', start: at(day, 9), end: at(day, 17), allDay: false, away: true, calendar: 'University' },
     { id: 'b', title: 'Trip', start: at(E.addDays(next, 3), 0), end: at(E.addDays(next, 4), 0) - 1000, allDay: true, calendar: 'Home' },
     { id: 'c', title: 'Night shift', start: at(E.addDays(next, 4), 22), end: at(E.addDays(next, 5), 6), allDay: false, calendar: 'Work' }] });
   assert.equal((await p.call('GET', '/api/view')).setup, false);
@@ -209,4 +235,21 @@ test('Claude is asked exactly as Anthropic’s own SDK asks it', async () => {
     assert.equal(mine.url, theirs.url); assert.deepEqual(JSON.parse(mine.body), theirs.body);
     for (const h of ['authorization', 'anthropic-version', 'anthropic-beta', 'content-type']) assert.equal(low[h], theirs.headers[h], h);
   }
+});
+
+test('the phone links to the real computer code, and both then show the same week', async () => {
+  const store = openStore(':memory:'), door = createDoor({ port: 0 }), app = createApp(store, { background: false, phones: true, weather: async () => ({}), door, device: 'My PC' });
+  try {
+    const p = phone({ events: [{ id: 'a', title: 'Shift', start: at(next, 9), end: at(next, 17), allDay: false, calendar: 'Work', away: true }] }); await p.setup();
+    store.save({ ...store.state(), setup: true, goals: [{ id: 'g1', type: 'hours', target: 4 }] });
+    const { code } = await app.link.wait();
+    const l = await p.call('POST', '/phone/link', { code, keep: 'computer' });
+    assert.deepEqual([l.on, l.name, l.error], [true, 'My PC', null]); assert.ok(JSON.parse(p.secrets()).link);
+    const v = await p.call('GET', '/api/view?week=' + next); assert.equal(v.goals[0].target, 4); assert.equal(v.profile.ftp, null);
+    await p.call('POST', '/api/change', { changes: [{ op: 'profile', ftp: 233 }] });
+    assert.equal((await p.call('POST', '/phone/link/sync')).error, null); assert.equal(store.state().profile.ftp, 233);
+    assert.equal(store.getDoc('peer:events').days[next][0].title, 'Shift');
+    const s = await p.call('GET', '/api/settings'); assert.equal(s.link.on, true); assert.ok(s.sources.every(x => typeof x.borrowed === 'boolean'));
+    assert.equal((await p.call('DELETE', '/api/link')).on, false); assert.equal(app.link.view().on, false); assert.deepEqual(p.logs, []);
+  } finally { door.close(); store.close(); }
 });

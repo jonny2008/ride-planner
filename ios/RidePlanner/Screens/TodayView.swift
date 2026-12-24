@@ -127,7 +127,8 @@ private struct CheckIn: View {
                 .tint(check.sleep == nil ? .mute : .hard)
                 .accessibilityValue(sleepText)
             }
-            picker("HRV", "hrv", check.hrv, [("low", "Low"), ("unbalanced", "Unbalanced"), ("balanced", "Balanced")], from: check.from.hrv)
+            if model.plan?.askHrv ?? true { picker("HRV", "hrv", check.hrv, [("low", "Low"), ("unbalanced", "A bit off"), ("balanced", "Normal")], from: check.from.hrv) }
+            if check.from.hrv == nil, let asks = model.plan?.askHrv { Button(asks ? "Don’t ask about HRV" : "My watch or app shows HRV") { Task { await model.change(Op("profile", ["hrv": !asks])) } }.font(.note) }
             picker("Legs", "legs", check.legs, [("heavy", "Heavy"), ("ok", "Normal"), ("fresh", "Fresh")], from: nil)
 
             if load.state != nil { Text("Training load is \(load.week) over the last 7 days. Your usual week is \(load.usual).").font(.note).foregroundStyle(Color.mute) }

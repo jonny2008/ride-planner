@@ -12,8 +12,8 @@ struct RidePlannerApp: App {
             RootView()
                 .environment(model)
                 .font(.text).foregroundStyle(Color.ink).tint(.hard)
-                .task { await model.start() }
-                .onChange(of: phase) { old, new in if new == .active, old != .active { Task { await model.comeBack() } } }
+                .task { await model.start(); if phase == .active { model.follow(true) } }
+                .onChange(of: phase) { old, new in if new == .active, old != .active { Task { await model.comeBack() } }; if new == .active { model.follow(true) } else if new == .background { model.follow(false) } }
         }
     }
 }

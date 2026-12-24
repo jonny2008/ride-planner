@@ -5,6 +5,7 @@ struct SetupView: View {
     @State private var aim = "ftp"
     @State private var event = ""
     @State private var date = Date.now.addingTimeInterval(84 * 86400)
+    @State private var level = "some"
     @State private var hours = 6.0
     @State private var rest = 1
     @State private var power = false
@@ -12,7 +13,7 @@ struct SetupView: View {
     @State private var ftp: Int?
     @State private var importing = false
     @State private var saving = false
-    private let aims = [("ftp", "Get stronger", "Raise my FTP", "bolt"), ("event", "An event", "A race, sportive or tour", "flag.checkered"), ("long", "Go further", "Build up to longer rides", "point.topleft.down.to.point.bottomright.curvepath"), ("hours", "Ride regularly", "Keep a steady habit", "calendar")]
+    private let aims = [("ftp", "Get stronger", "Ride harder for longer", "bolt"), ("event", "An event", "A race, sportive or tour", "flag.checkered"), ("long", "Go further", "Build up to longer rides", "point.topleft.down.to.point.bottomright.curvepath"), ("hours", "Ride regularly", "Keep a steady habit", "calendar")]
 
     var body: some View {
         NavigationStack {
@@ -33,6 +34,7 @@ struct SetupView: View {
                     if aim == "event" { TextField("Event name", text: $event); DatePicker("Date", selection: $date, in: Date.now..., displayedComponents: .date) }
                 } header: { Heading("What are you riding for?") }
                 Section(header: Heading("Your week")) {
+                    Picker("I ride now", selection: $level) { Text("Not at the moment").tag("new"); Text("An hour or two a week").tag("some"); Text("3 to 5 hours a week").tag("often"); Text("6 hours or more").tag("lots") }
                     Stepper(value: $hours, in: 1...25, step: 0.5) { LabeledContent("Riding", value: "\(GoalText.number(hours)) hours") }
                     Stepper(value: $rest, in: 0...5) { LabeledContent("Rest", value: many(rest, "day")) }
                 }
@@ -59,9 +61,9 @@ struct SetupView: View {
     private func save() {
         if let ftp, !(80...500).contains(ftp) { model.problem = "FTP needs to be between 80 and 500 watts."; return }
         saving = true
-        var ops = [Op("profile", ["ftp": ftp ?? NSNull(), "power": power, "trainer": trainer] as [String: Any])]
+        var ops = [Op("profile", ["ftp": ftp ?? NSNull(), "power": power, "trainer": trainer, "level": level] as [String: Any])]
         switch aim {
-        case "ftp": if let ftp { ops.append(Op("add_goal", ["type": "ftp", "target": (Double(ftp) * 1.06).rounded()])) }
+        case "ftp": ops.append(Op("add_goal", ftp.map { ["type": "ftp", "target": (Double($0) * 1.06).rounded()] } ?? ["type": "ftp"]))
         case "event": ops.append(Op("add_goal", ["type": "event", "name": event.isEmpty ? "My event" : event, "date": Dates.string(date)]))
         case "long": ops.append(Op("add_goal", ["type": "long", "target": max(1.5, (hours * 0.9).rounded() / 2)]))
         default: break

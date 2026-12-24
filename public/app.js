@@ -35,7 +35,10 @@ const picked = () => V.days.find(d => d.date === sel);
 // A fixed copy of the selected session with some fields changed.
 const pin = (d, more) => change({ op: 'set_session', date: d.date, kind: d.kind, minutes: d.min, ...(d.wanted != null ? { start: hm(d.wanted) } : {}), ...more });
 
-const SEGS = [['hrv', 'HRV', [['low', 'Low'], ['unbalanced', 'Unbalanced'], ['balanced', 'Balanced']]], ['legs', 'Legs', [['heavy', 'Heavy'], ['ok', 'Normal'], ['fresh', 'Fresh']]]];
+const TESTERS = document.body.dataset.testers === 'yes', DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']; // a tester's copy has no services to connect
+for (const k of ['s', 'w']) $(k + '-days').innerHTML = DAYS.map((d, i) => `<label class="tick"><input type="checkbox" id="${k}-day-${i}" value="${i}">${d}</label>`).join('');
+const ticked = k => [...$(k + '-days').querySelectorAll(':checked')].map(x => +x.value);
+const SEGS = [['hrv', 'HRV', [['low', 'Low'], ['unbalanced', 'A bit off'], ['balanced', 'Normal']]], ['legs', 'Legs', [['heavy', 'Heavy'], ['ok', 'Normal'], ['fresh', 'Fresh']]]];
 $('segs').innerHTML = SEGS.map(([k, n, o]) => `<fieldset><legend id="l-${k}">${n}</legend><div class="seg">${o.map(([v, t]) => `<label><input type="radio" name="${k}" id="${k}-${v}" value="${v}"><span>${t}</span></label>`).join('')}</div></fieldset>`).join('');
 
 function render() {
@@ -61,6 +64,8 @@ function render() {
   $('sleepv').textContent = c.sleep == null ? 'not set' : `${c.sleep} h${c.from.sleep ? ' from ' + c.from.sleep : ''}`;
   for (const [k, , o] of SEGS) for (const [v] of o) $(k + '-' + v).checked = c[k] === v;
   for (const [k, n] of SEGS) $('l-' + k).textContent = n + (c.from[k] ? ', from ' + c.from[k] : '');
+  $('l-hrv').closest('fieldset').hidden = !V.askHrv;
+  $('hrv-ask').hidden = !!c.from.hrv; $('hrv-ask').textContent = V.askHrv ? 'Don’t ask about HRV' : 'My watch or app shows HRV';
   $('loadtext').textContent = V.load.state ? `Training load${c.from.load ? ', using rides from ' + c.from.load + ',' : ''} is ${V.load.week} over the last 7 days. Your usual week is ${V.load.usual}.` : 'Training load counts once you have three weeks of rides.';
 
   $('weekname').textContent = V.thisWeek ? 'Your week' : 'Week of ' + show(V.monday, { day: 'numeric', month: 'long' });
@@ -69,8 +74,16 @@ function render() {
   $('changed').innerHTML = !V.changed ? '' : V.changed.length ? '<b>The plan adjusted</b><br>' + V.changed.map(c => `${c.day}: ${esc(c.from)} is now ${esc(c.to)}`).join('<br>') : 'Saved. The sessions stay the same.';
   $('moved').innerHTML = nearby ? $('changed').innerHTML : ''; // said again beside the simple settings when the change was made there
   $('ics').href = '/api/calendar?week=' + week;
-  drawWeek(); around(); goals(); drawSeason(); log();
+  drawNews(); drawWeek(); around(); goals(); drawSeason(); log();
   if (focus && $(focus) && document.activeElement !== $(focus)) $(focus).focus({ preventScroll: true });
+}
+// What a changed calendar moved, and whether the sessions already put on a device still match.
+function drawNews() {
+  const moves = V.news.flatMap(n => n.moves.map(m => `<li>${n.next ? 'Next ' : ''}${m.day}: ${esc(m.from)} is now ${esc(m.to)}</li>`)), events = V.news.flatMap(n => n.events), more = events.length - 4;
+  const html = !moves.length ? '' : `<h3>Your calendar changed</h3><p>${events.slice(0, 4).map(esc).join('. ')}${more > 0 ? `, and ${many(more, 'more change')}` : ''}.</p><p><b>So the plan moved these, and left the rest alone where it could</b></p><ul>${moves.join('')}</ul><button id="news-ok">Got it</button>`;
+  if ($('news').dataset.html !== html) { $('news').innerHTML = html; $('news').dataset.html = html; } // kept as it is, so a screen reader says it once
+  const o = V.outdated;
+  $('outdated').innerHTML = !o ? '' : `<p>${many(o.count, 'session')} ${o.count === 1 ? 'has' : 'have'} changed since you sent your week to ${o.to === 'garmin' ? 'your ' : ''}${esc(o.name)}.</p><button id="resend">${o.to === 'garmin' ? 'Copy them again' : o.to === 'zwift' ? 'Update Zwift' : 'Make the files again'}</button>`;
 }
 // What today's session hangs on, each joined to it by a line. A thick line means that input changed it.
 let shown;
@@ -110,8 +123,8 @@ function editor(d) {
 ${d.min ? `<label>Start<br><select id="start" data-act="start"><option value="">Best gap${d.start != null && d.wanted == null ? ', ' + hm(d.start) : ''}</option>${times.map(t => `<option value="${hm(t)}"${d.wanted === t ? ' selected' : ''}>${hm(t)}</option>`).join('')}</select></label>` : ''}
 ${d.min && swaps.length ? `<label>Swap with<br><select id="move" data-act="move"><option value="">Choose a day</option>${swaps.map(x => `<option value="${x.date}">${x.day}</option>`).join('')}</select></label>` : ''}</div>
 <div class="row">${d.min ? `<button id="less" data-act="less"${d.min <= 20 ? ' disabled' : ''}>15 min shorter</button><button id="more" data-act="more"${d.min >= 420 ? ' disabled' : ''}>15 min longer</button><button id="skip" data-act="skip">Rest instead</button>` : ''}${d.locked ? '<button id="free" data-act="free">Let the plan decide</button>' : '<button id="keep" data-act="keep">Keep this fixed</button>'}${d.strength ? '<button id="nostr" data-act="nostr">Move strength elsewhere</button>' : d.noStrength ? '<button id="str" data-act="str">Allow strength here</button>' : ''}${d.steps.length ? '<button id="take-day" data-take>Send it to a device</button>' : ''}</div>`;
-  return `<div class="edit"><h3>${show(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label>${V.profile.travel && !e.allDay ? `<label class="tick"><input type="checkbox" id="w-${esc(e.id)}" data-away="${esc(e.id)}"${e.away ? ' checked' : ''}>Away from home</label>` : ''}<button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
-${later ? `<form id="addev"><label for="evt">Add a commitment<input id="evt" maxlength="80" placeholder="Exam" required></label><label for="eva">From<input id="eva" type="time" value="18:00" required></label><label for="evb">To<input id="evb" type="time" value="19:00" required></label><button>Add</button><label class="tick" style="grid-column:1/-1"><input id="evh" type="checkbox"><span>It will be draining, so keep the riding easy</span></label>${V.profile.travel ? '<label class="tick" style="grid-column:1/-1"><input id="evw" type="checkbox"><span>It’s away from home, so keep travel time free</span></label>' : ''}</form>` : ''}</div>`;
+  return `<div class="edit"><h3>${show(d.date, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>${tools}<div><b>On your calendar</b>${d.events.length ? `<ul>${d.events.map(e => `<li><span>${e.allDay ? 'All day' : hm(e.start) + ' to ' + (e.end === 1440 ? 'midnight' : hm(e.end))} ${esc(e.title)}</span>${later ? `<span class="row"><label class="tick"><input type="checkbox" id="x-${esc(e.id)}" data-drain="${esc(e.id)}"${e.draining ? ' checked' : ''}>Draining</label>${V.profile.travel && !e.allDay ? `<label class="tick"><input type="checkbox" id="w-${esc(e.id)}" data-away="${esc(e.id)}"${e.away ? ' checked' : ''}>Away from home</label>` : ''}<button class="bare" data-drop="${esc(e.id)}" aria-label="${e.own ? 'Remove' : e.repeat ? 'Not this week:' : 'Ignore'} ${esc(e.title)}">${e.own ? 'Remove' : e.repeat ? 'Not this week' : 'Ignore'}</button></span>` : ''}</li>`).join('')}</ul>` : '<p>Nothing booked.</p>'}${d.ignored ? `<button class="bare" data-restore>Bring back ${many(d.ignored, 'ignored event')}</button>` : ''}</div>
+${later ? `<form id="addev"><label for="evt">Add a commitment<input id="evt" maxlength="80" placeholder="Exam" required></label><label for="eva">From<input id="eva" type="time" value="18:00" required></label><label for="evb">To<input id="evb" type="time" value="19:00" required></label><button>Add</button><label class="tick" style="grid-column:1/-1"><input id="evh" type="checkbox"><span>It will be draining, so keep the riding easy</span></label>${V.profile.travel ? '<label class="tick" style="grid-column:1/-1"><input id="evw" type="checkbox"><span>It’s away from home, so keep travel time free</span></label>' : ''}<label class="tick" style="grid-column:1/-1"><input id="evr" type="checkbox"><span>It’s every ${d.day}</span></label></form>` : ''}</div>`;
 }
 const PHASE = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper' };
 function drawSeason() {
@@ -128,6 +141,9 @@ function around() {
   put('a-travel', p.travel); put('a-cycle', p.cycleIn ? '1' : ''); put('a-early', hm(p.earliest)); put('a-late', hm(p.latest)); put('a-prefer', p.prefer);
   $('a-most').hidden = !p.trainer; $('a-cycle').disabled = !p.travel;
   for (const [k, t] of Object.entries(V.around)) $('e-' + k).textContent = t + '.';
+  const span = l => l.length === 7 ? 'Every day' : l.length > 2 && l.at(-1) - l[0] === l.length - 1 ? `${DAYS[l[0]]} to ${DAYS[l.at(-1)]}` : l.map(d => DAYS[d]).join(', ');
+  $('a-routine').innerHTML = V.routine.map(r => `<li><span>${esc(r.title)}, ${span(r.days)}, ${hm(r.start)} to ${hm(r.end)}</span><button class="bare" data-routine="${r.id}" aria-label="Remove ${esc(r.title)}">Remove</button></li>`).join('');
+  $('e-routine').textContent = V.routine.length ? 'Kept free every week. Pick a day in your week to skip one.' : 'Nothing yet. Rides go anywhere your calendar is free.';
   if (places.length > 1 && p.place) $('e-town').insertAdjacentHTML('beforeend', `<br>Using ${esc(p.place)}. <label for="a-other">Wrong one?</label> <select id="a-other"><option value="">Pick another</option>${places.map((x, i) => x.name === p.place ? '' : `<option value="${i}">${esc(x.name)}</option>`).join('')}</select>`);
 }
 const useTown = x => change({ op: 'profile', lat: x.lat, lon: x.lon, place: x.name });
@@ -141,10 +157,10 @@ async function findTown(q) {
 function goals() {
   const typing = $('goals').contains(document.activeElement) && document.activeElement.matches('input');
   if (typing && $('goals').children.length === V.goals.length) { V.goals.forEach(g => { const p = $('p-' + g.id); if (p) p.textContent = g.progress; }); return; }
-  const num = (g, a, b, st) => `<input type="number" id="t-${g.id}" data-goal="${g.id}" data-f="target" min="${a}" max="${b}" step="${st}" value="${g.target}" aria-label="Target">`;
+  const num = (g, a, b, st) => `<input type="number" id="t-${g.id}" data-goal="${g.id}" data-f="target" min="${a}" max="${b}" step="${st}" value="${g.target ?? ''}" aria-label="${g.type === 'ftp' ? 'FTP target' : 'Target'}">`;
   const F = {
-    hours: g => `Ride ${num(g, 1, 25, .5)} hours a week`, ftp: g => `Raise FTP to ${num(g, 80, 500, 1)} W`, rest: g => `Rest at least ${num(g, 0, 5, 1)} days a week`, strength: g => `${num(g, 1, 3, 1)} strength sessions a week`, long: g => `One long ride of ${num(g, 1, 8, .5)} hours`,
-    event: g => `<input type="text" id="n-${g.id}" data-goal="${g.id}" data-f="name" maxlength="80" value="${esc(g.name)}" aria-label="Event name"><input type="date" id="d-${g.id}" data-goal="${g.id}" data-f="date" value="${esc(g.date)}" aria-label="Event date"><select id="f-${g.id}" data-goal="${g.id}" data-f="flat" aria-label="Terrain"><option value="">Hilly</option><option value="1"${g.flat ? ' selected' : ''}>Mostly flat</option></select>`,
+    hours: g => `Ride ${num(g, 1, 25, .5)} hours a week`, ftp: g => `Get stronger${g.target == null ? '. FTP target, if you know yours:' : ', with an FTP of'} ${num(g, 80, 500, 1)} W`, rest: g => `Rest at least ${num(g, 0, 5, 1)} days a week`, strength: g => `${num(g, 1, 3, 1)} strength sessions a week`, long: g => `One long ride of ${num(g, 1, 8, .5)} hours`,
+    event: g => `<input type="text" id="n-${g.id}" data-goal="${g.id}" data-f="name" maxlength="80" value="${esc(g.name)}" aria-label="Event name"><input type="date" id="d-${g.id}" data-goal="${g.id}" data-f="date" value="${esc(g.date)}" aria-label="Event date"><input type="time" id="b-${g.id}" data-goal="${g.id}" data-f="start" value="${hm(g.start ?? 540)}" aria-label="Start time"><span>for about</span><input type="number" id="h-${g.id}" data-goal="${g.id}" data-f="hours" min=".5" max="12" step=".25" value="${(g.minutes ?? 240) / 60}" aria-label="Length in hours"><span>hours</span><select id="f-${g.id}" data-goal="${g.id}" data-f="flat" aria-label="Terrain"><option value="">Hilly</option><option value="1"${g.flat ? ' selected' : ''}>Mostly flat</option></select>`,
     own: g => `<input type="text" id="n-${g.id}" data-goal="${g.id}" data-f="name" maxlength="160" value="${esc(g.name)}" aria-label="Your goal">`,
   };
   $('goals').innerHTML = V.goals.map((g, i) => `<li><button data-up="${g.id}" id="u-${g.id}" aria-label="Move goal up"${i ? '' : ' disabled'} style="padding:0">↑</button><div class="f">${F[g.type](g)}</div><span class="p" id="p-${g.id}">${esc(g.progress)}</span><button class="bare" data-del="${g.id}">Remove</button></li>`).join('') || '<li style="display:block">No goals yet. The plan is using about 5 hours a week.</li>';
@@ -152,9 +168,14 @@ function goals() {
 
 const HELLO = 'Tell me what you’re aiming for and what your week looks like. I’ll suggest changes, and you decide whether to use them.';
 const CHIPS = ['Build a plan with me, ask me what you need', 'I slept badly and my legs are heavy', 'I have less time to ride this week', 'Why is this week planned like this?'];
-$('chips').innerHTML = CHIPS.map((c, i) => `<button type="button" id="chip-${i}" data-chip>${c}</button>`).join('');
+// Without an AI the app only knows common requests, so it offers those.
+const QUICK_HELLO = 'Tell me what’s going on this week, such as a bad night, an exam or less time. I’ll suggest changes, and you decide whether to use them.';
+const QUICK_CHIPS = ['Exam on Friday 9 to 12, keep Thursday easy', 'I slept 5 hours and my legs are heavy', 'I can ride 4 hours this week', 'Why is today planned like this?'];
+const chips = () => (V.ai ? CHIPS : QUICK_CHIPS).map((c, i) => `<button type="button" id="chip-${i}" data-chip>${c}</button>`).join('');
 function log() {
-  const list = [{ who: 'ai', text: HELLO }, ...V.messages, ...(busy ? [{ who: 'me', text: pending }] : [])], L = $('log');
+  $('chatname').textContent = V.ai ? 'Plan with the AI' : 'Tell the planner'; $('toai').textContent = V.ai ? 'Ask the AI' : 'Tell the planner'; $('chat').setAttribute('aria-label', $('chatname').textContent);
+  const offers = chips(); if ($('chips').dataset.html !== offers) { $('chips').innerHTML = offers; $('chips').dataset.html = offers; }
+  const list = [{ who: 'ai', text: V.ai ? HELLO : QUICK_HELLO }, ...V.messages, ...(busy ? [{ who: 'me', text: pending }] : [])], L = $('log');
   const html = list.map(m => {
     const offer = !m.notes ? '' : `<div class="offer"><b>${{ open: 'Suggested changes', used: 'Applied', no: 'Not used' }[m.state]}</b><ul>${m.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${m.state !== 'open' ? '' : `<div><b>What would move</b>${m.moves.length ? '<ul>' + m.moves.map(c => `<li>${c.next ? 'Next ' : ''}${c.day}: ${esc(c.to)}</li>`).join('') + '</ul>' : '<p>The sessions stay the same.</p>'}</div><div class="row"><button class="go" data-use="${m.id}">Apply</button><button data-no="${m.id}">No thanks</button></div>`}</div>`;
     return `<div class="msg ${m.who === 'me' ? 'me' : ''}">${esc(m.text)}</div>${offer}`;
@@ -162,12 +183,15 @@ function log() {
   if (L.dataset.html !== html) { L.innerHTML = html; L.dataset.html = html; L.scrollTop = 1e6; }
   $('chips').style.display = V.messages.length || busy ? 'none' : '';
   $('send').disabled = !!busy; $('stop').hidden = !busy; $('clear').hidden = !V.messages.length || !!busy;
-  if (!V.ai && !$('ainote').textContent) $('ainote').innerHTML = 'Pick an AI and add its key in <a href="#settings">Settings</a> to use this. Some are free.';
+  if (V.aiAsk && $('agree').hidden) $('g-titles').checked = V.aiTitles;
+  $('agree').hidden = !V.aiAsk; $('ask').hidden = $('chips').hidden = !!V.aiAsk; if (V.aiAsk) $('chips').style.display = 'none';
+  if (!V.ai && !$('ainote').textContent) $('ainote').innerHTML = 'This works on your computer without an AI, so it only knows common requests. For a real conversation, add an AI in <a href="#settings">Settings</a>. Some are free.';
   if (V.ai && $('ainote').querySelector('a')) $('ainote').textContent = '';
-  if (V.ai && V.withheld.length && !$('ainote').textContent) $('ainote').innerHTML = `Not shared with the AI: ${V.withheld.map(esc).join(', ')}. See <a href="#settings">Settings</a>.`;
+  if (V.ai && !V.aiAsk && V.withheld.length && !$('ainote').textContent) $('ainote').innerHTML = `Not shared with the AI: ${V.withheld.map(esc).join(', ')}. See <a href="#settings">Settings</a>.`;
 }
 async function send(text) {
   text = text.trim(); if (!text || busy) return;
+  if (V.aiAsk) { $('say').value = text; $('agree').scrollIntoView({ block: 'center' }); $('g-yes').focus({ preventScroll: true }); return; } // it is still there after agreeing
   const c = busy = new AbortController(); pending = text; $('say').value = ''; $('ainote').textContent = ''; log();
   try { const v = await api('chat', { body: { week, text }, signal: c.signal }); busy = null; take(v); } catch (e) {
     busy = null; $('say').value = text;
@@ -180,9 +204,10 @@ async function send(text) {
 const drawRides = r => {
   const bikes = r.rides.filter(x => x.bike), monday = plus(r.today, -((day(r.today).getDay() + 6) % 7));
   const weeks = Array.from({ length: 8 }, (_, i) => { const a = plus(monday, (i - 7) * 7), b = plus(a, 7); return { a, h: bikes.filter(x => x.date >= a && x.date < b).reduce((t, x) => t + x.min, 0) / 60 }; }), top = Math.max(...weeks.map(w => w.h), 1);
-  $('loadsum').textContent = !r.rides.length ? 'No rides yet. Import ride files, add one by hand or connect a service in Settings.' : r.load.state ? `Your load is ${r.load.week} over the last 7 days, ${{ light: 'lighter than', usual: 'close to', heavy: 'heavier than' }[r.load.state]} your usual week of ${r.load.usual}.` : `Your load is ${r.load.week} over the last 7 days. Three weeks of rides are needed before it can be compared.`;
+  $('loadsum').textContent = !r.rides.length ? 'No rides yet. Import ride files, add one by hand or ' + (TESTERS ? 'watch a folder' : 'connect a service') + ' in Settings.' : r.load.state ? `Your load is ${r.load.week} over the last 7 days, ${{ light: 'lighter than', usual: 'close to', heavy: 'heavier than' }[r.load.state]} your usual week of ${r.load.usual}.` : `Your load is ${r.load.week} over the last 7 days. Three weeks of rides are needed before it can be compared.`;
   $('bars').innerHTML = r.rides.length ? weeks.map((w, i) => `<div><span class="small">${i === 7 ? 'This week' : show(w.a, { day: 'numeric', month: 'short' })}</span><span><i style="width:${w.h / top * 100}%"></i>${w.h.toFixed(1)} h</span></div>`).join('') : '';
   $('ridelist').innerHTML = r.rides.slice(0, 200).map(x => `<div class="ride"><span>${show(x.date, { weekday: 'short', day: 'numeric', month: 'short' })}</span><b>${esc(x.name)}</b><span>${dur(x.min)}${x.km ? `, ${x.km} km` : ''}, load ${x.load} from ${x.by}${x.bike ? '' : ', not a ride'}</span><button class="bare" data-ride="${x.id}" aria-label="Remove ${esc(x.name)}">Remove</button>${x.review != null ? `<div class="rev"><p>${esc(x.review)}</p><span class="row"><select data-felt="${x.id}" aria-label="How it felt"><option value="">How did it feel?</option>${[['easy', 'Felt easy'], ['steady', 'Felt steady'], ['hard', 'Felt hard']].map(([v, n]) => `<option value="${v}"${x.effort === v ? ' selected' : ''}>${n}</option>`).join('')}</select>${x.hidden ? '<a class="small" href="#settings">Not shared with the AI</a>' : `<button data-review="${esc(x.name)}|${x.date}">Ask the AI</button>`}</span></div>` : ''}</div>`).join('');
+  $('found').innerHTML = r.suggested.map(f => `<div class="row gap"><p><b>${esc(f.name.split(/,| through/)[0])} rides are on this computer</b><br><span class="small">Bring them in once and new ones follow by themselves while LegRoom is open.</span></p><button class="go" data-watch="${esc(f.path)}">Bring them in</button></div>`).join('');
   $('r-date').max = r.today; if (!$('r-date').value) $('r-date').value = r.today;
 };
 // ---- Science
@@ -228,7 +253,7 @@ function drawTrends() {
   chart('c-fit', s.map(x => x.date), [{ name: 'Fitness', color: 'var(--c1)', data: s.map(x => x.fitness) }, { name: 'Fatigue', color: 'var(--c2)', data: s.map(x => x.fatigue) }], '');
   const dates = t.days.map(d => d.date), a = mean('sleep', 7), b = mean('sleep', 60), c = mean('hrv', 7), d = mean('hrv', 60);
   $('sleeptext').textContent = a == null ? 'From your check-ins, or from a connected service.' + (t.sleepFrom.length ? ` Includes nights from ${t.sleepFrom.join(' and ')}.` : '') : `${a.toFixed(1)} hours a night this week, ${b.toFixed(1)} over two months.${t.sleepFrom.length ? ` Includes nights from ${t.sleepFrom.join(' and ')}.` : ''}`;
-  $('hrvtext').textContent = c == null ? (t.hrvFrom ? `From ${t.hrvFrom}, with no nights this week.` : 'Comes from Garmin, Polar or WHOOP.') : `${t.hrvFrom}: ${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
+  $('hrvtext').textContent = c == null ? (t.hrvFrom ? `From ${t.hrvFrom}, with no nights this week.` : TESTERS ? 'There is no HRV data in this version.' : 'Comes from Garmin, Polar or WHOOP.') : `${t.hrvFrom}: ${Math.round(c)} ms this week, ${Math.round(d)} ms over two months.`;
   chart('c-sleep', dates, [{ name: 'Sleep', color: 'var(--c1)', data: t.days.map(d => d.sleep) }], ' h'); chart('c-hrv', dates, [{ name: 'HRV', color: 'var(--c1)', data: t.days.map(d => d.hrv) }], ' ms', false);
   const up = e && (!t.ftp.now || Math.abs(e.watts - t.ftp.now) >= Math.max(4, t.ftp.now * .02));
   $('ftpbox').innerHTML = !e ? '' : `<p><b>FTP estimate: ${e.watts} W</b>${t.ftp.now ? `, and your setting is ${t.ftp.now} W` : ''}. From your best 20 minutes (${e.best20} W) on ${show(e.date, { day: 'numeric', month: 'long' })}${e.by ? ', recorded by ' + e.by : ''}. <a href="#science-ftp">How close is it?</a> ${up && t.ftp.now && e.watts < t.ftp.now ? 'It can read low if you haven’t ridden flat out lately.' : ''}</p>${up ? `<button class="go" data-ftp="${e.watts}">Use ${e.watts} W</button>` : ''}`;
@@ -239,14 +264,19 @@ const trends = () => run(async () => { T = await api('trends', { method: 'GET' }
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? many(m, 'minute') + ' ago' : m < 1440 ? many(Math.round(m / 60), 'hour') + ' ago' : many(Math.round(m / 1440), 'day') + ' ago'; };
 function drawSettings(s) {
   $('feeds').innerHTML = s.feeds.map(f => `<li><span><b>${esc(f.name)}</b><br><span class="small">${f.link ? `${esc(f.host)}, updated ${ago(f.fetched)}` : 'From a file, so it won’t update by itself'}${f.error ? `<br><span class="clash">${esc(f.error)}</span>` : ''}</span></span><button class="bare" data-feed="${f.id}">Remove</button></li>`).join('') + (s.feeds.some(f => f.link) ? '<li><button id="f-all">Update now</button></li>' : '');
-  drawServices(s);
-  if (V) { V.ai = s.ai.ready; V.withheld = s.sources.filter(x => (x.on || x.stored) && !x.sharing).map(x => x.name); $('ainote').textContent = ''; log(); }
+  drawServices(s); drawLink(s.link);
+  if (V) { V.ai = s.ai.ready; V.aiAsk = s.ai.ask; V.aiTitles = s.ai.titles; V.withheld = s.sources.filter(x => (x.on || x.stored) && !x.sharing).map(x => x.name); $('ainote').textContent = ''; log(); }
   const ai = s.ai.options.find(o => o.id === s.ai.provider), focus = document.activeElement?.id;
-  $('a-list').innerHTML = s.ai.options.map(o => `<label><input type="radio" name="ai" id="ai-${o.id}" value="${o.id}"${o === ai ? ' checked' : ''}><span><b>${esc(o.name)}</b><em>${esc(o.price)}</em></span></label>`).join('');
+  const inc = s.ai.options.find(o => o.included), own = s.ai.options.filter(o => !o.included), mine = !ai.included;
+  $('a-inc').hidden = !inc; $('a-use').hidden = !mine && s.ai.ask === false; $('a-stop').hidden = mine || s.ai.ask; $('a-titles').checked = s.ai.titles;
+  if (inc) { $('a-incstate').textContent = mine ? `You’re using ${ai.name}.` : s.ai.ask ? 'An AI is included, with no key or account. Nothing is sent until you agree to it.' : 'You’re using the included AI. There’s nothing to set up.'; $('a-incdata').textContent = `${inc.about} ${inc.data}`; $('a-use').textContent = mine ? 'Use the included AI' : 'See what it’s sent'; }
+  if (!inc || mine) $('a-own').open = true;
+  $('a-list').innerHTML = own.map(o => `<label><input type="radio" name="ai" id="ai-${o.id}" value="${o.id}"${o === ai ? ' checked' : ''}><span><b>${esc(o.name)}</b><em>${esc(o.price)}</em></span></label>`).join('');
   if (focus?.startsWith('ai-')) $(focus)?.focus();
-  $('a-state').innerHTML = `${esc(ai.about)} ${esc(ai.data)} ${ai.key ? '' : s.ai.ready ? 'Using the Claude sign-in found on this computer.' : `<a href="${ai.keys}" target="_blank" rel="noreferrer">Get your ${esc(ai.who)} key</a>`}`;
+  for (const id of ['a-key', 'a-off']) $(id).closest(id === 'a-key' ? 'label' : '.row').hidden = !mine;
+  if (!mine) $('a-state').textContent = ''; else $('a-state').innerHTML = `${esc(ai.about)} ${esc(ai.data)} ${ai.key ? '' : s.ai.ready ? 'Using the Claude sign-in found on this computer.' : `<a href="${ai.keys}" target="_blank" rel="noreferrer">Get your ${esc(ai.who)} key</a>`}`;
   $('a-label').textContent = ai.who + ' API key'; $('a-off').hidden = !ai.key; $('a-key').placeholder = ai.key ? 'Saved' : '';
-  const p = s.profile; $('m-ftp').value = p.ftp ?? ''; $('m-hr').value = p.maxHr ?? ''; $('m-power').checked = p.power;
+  const p = s.profile; $('m-ftp').value = p.ftp ?? ''; $('m-hr').value = p.maxHr ?? ''; $('m-power').checked = p.power; $('m-level').value = p.level ?? '';
 }
 // ---- Connected services
 const HOW = {
@@ -264,17 +294,30 @@ ${x.id === 'intervals' ? '<div id="sendbox" class="stack"><button class="go" id=
 ${x.ai === 'ask' ? `<label class="tick"><input type="checkbox" id="ai-on-${x.id}" data-share="${x.id}"><span>Let <span class="who"></span> use this when I ask it something</span></label><p class="small no"></p>` : ''}</div></details>`).join('');
   for (const x of s.sources) {
     const c = $('c-' + x.id), q = k => c.querySelector(k), found = [x.nights && many(x.nights, 'night') + ' of sleep', x.hrv && many(x.hrv, 'HRV reading'), x.rides && (x.rides === 1 ? '1 new activity' : x.rides + ' new activities')].filter(Boolean);
-    q('summary em').textContent = x.on ? x.error ? 'Needs attention' : 'Connected' : x.stored ? 'Disconnected, data kept' : '';
-    q('.state').innerHTML = x.busy ? 'Syncing…' : x.error ? `<span class="clash">${esc(x.error)}</span>` : !x.on ? 'Not connected.' : x.ok ? `Synced ${ago(x.ok)}. ${found.length ? 'Found ' + found.join(', ') + '.' : 'Nothing new.'}${x.left ? ` Skipped ${x.left} that came from Garmin, Strava or an unnamed service.` : ''}` : 'Saved, not synced yet.';
+    q('summary em').textContent = x.on ? x.error ? 'Needs attention' : 'Connected' : x.borrowed ? 'From your iPhone' : x.stored ? 'Disconnected, data kept' : '';
+    q('.state').innerHTML = x.busy ? 'Syncing…' : x.error ? `<span class="clash">${esc(x.error)}</span>` : x.borrowed ? 'Connected on your iPhone, which shares it with this computer.' : !x.on ? 'Not connected.' : x.ok ? `Synced ${ago(x.ok)}. ${found.length ? 'Found ' + found.join(', ') + '.' : 'Nothing new.'}${x.left ? ` Skipped ${x.left} that came from Garmin, Strava or an unnamed service.` : ''}` : 'Saved, not synced yet.';
     q('form').hidden = x.on && !x.error; q('[data-sync]').hidden = !x.on; q('[data-off]').hidden = !x.on && !x.stored;
-    if (x.ai === 'ask') { q('.tick:has([data-share])').hidden = q('.no').hidden = !x.on && !x.stored; q('[data-share]').checked = x.sharing; q('[data-share]').disabled = !ai.garmin; q('.who').textContent = ai.who; q('.no').textContent = ai.garmin ? 'Off unless you turn it on, and off again if you change to another AI company. When off, the AI is sent a plan worked out without this data, and earlier chat is no longer sent.' : `Not available with ${ai.name}, because what you send may be used for training. Groq, OpenAI and Claude can use it.`; }
+    if (x.ai === 'ask') { q('.tick:has([data-share])').hidden = q('.no').hidden = !x.on && !x.stored; q('[data-share]').checked = x.sharing; q('[data-share]').disabled = !ai.garmin; q('.who').textContent = ai.who; q('.no').textContent = ai.included ? 'Never goes to the included AI. To share it, use your own key with Groq, OpenAI or Claude.' : ai.garmin ? 'Off unless you turn it on, and off again if you change to another AI company. When off, the AI is sent a plan worked out without this data, and earlier chat is no longer sent.' : `Not available with ${ai.name}, because what you send may be used for training. Groq, OpenAI and Claude can use it.`; }
   }
-  $('sendbox').hidden = !s.sources.find(x => x.id === 'intervals').on; $('i-auto').checked = s.sent.auto;
-  $('i-state').innerHTML = s.sent.error ? `<span class="clash">${esc(s.sent.error)}</span>` : s.sent.at ? `Sent ${many(s.sent.count, 'session')} ${ago(s.sent.at)}.` : '';
+  if ($('sendbox')) { $('sendbox').hidden = !s.sources.find(x => x.id === 'intervals').on; $('i-auto').checked = s.sent.auto; }
+  if ($('i-state')) $('i-state').innerHTML = s.sent.error ? `<span class="clash">${esc(s.sent.error)}</span>` : s.sent.at ? `Sent ${many(s.sent.count, 'session')} ${ago(s.sent.at)}.` : '';
   $('d-sum').textContent = s.folders.length ? many(s.folders.length, 'folder') : ''; $('d-scan').hidden = !s.folders.length;
   $('d-list').innerHTML = s.folders.map(f => `<li><span><b>${esc(f.path)}</b><br><span class="small">${f.error ? `<span class="clash">${esc(f.error)}</span>` : `${many(f.rides ?? 0, 'ride')} added, checked ${ago(f.checked)}${f.bad ? `, ${many(f.bad, 'file')} couldn’t be used` : ''}`}</span></span><button class="bare" data-unwatch="${esc(f.path)}">Stop watching</button></li>`).join('') + s.suggested.map(f => `<li><span><b>${esc(f.name)}</b><br><span class="small">Found at ${esc(f.path)}</span></span><button data-watch="${esc(f.path)}">Watch</button></li>`).join('');
   clearTimeout(drawServices.t); if (s.sources.some(x => x.busy)) drawServices.t = setTimeout(() => settings('settings', { method: 'GET' }), 1500);
 }
+// ---- One plan on the phone too. While they are linked, the page looks now and then for what the phone has changed.
+let linkRev = null, linkTimer, linkCode = '';
+function drawLink(l) {
+  const met = l.on && !l.code, moved = linkRev != null && l.rev !== linkRev; linkRev = l.rev;
+  if (l.picture) { linkCode = l.code; $('l-qr').setAttribute('viewBox', `0 0 ${l.picture.size} ${l.picture.size}`); $('l-qr').innerHTML = `<path d="${l.picture.path}"/>`; }
+  if (linkCode && !l.code) { linkCode = ''; toast(met ? 'Your iPhone is linked.' : 'That code has run out.'); }
+  $('sync').hidden = !l.here; $('l-code').hidden = !linkCode; $('l-on').hidden = !!linkCode; $('l-cancel').hidden = !linkCode; $('l-off').hidden = !l.on || !!linkCode;
+  $('l-on').textContent = l.on ? 'Link a different iPhone' : 'Link my iPhone';
+  $('l-state').textContent = met ? `Linked to your ${l.name || 'iPhone'}. Last synced ${ago(l.at)}.` : l.code ? 'Waiting for your iPhone.' : 'See and change the same plan on both. It is off until you turn it on, and needs no account.';
+  clearTimeout(linkTimer); if (l.on || l.code) linkTimer = setTimeout(lookLink, l.code ? 1500 : 8000);
+  if (moved) freshen();
+}
+const lookLink = () => api('link', { method: 'GET' }).then(drawLink, () => {});
 const CAL = {
   outlook: ['https://outlook.office365.com/…/calendar.ics', 'Open Outlook in your browser, then Settings, Calendar, Shared calendars. Under Publish a calendar, pick yours, choose Can view all details, press Publish and copy the ICS link. Anyone with that link can see the calendar. Some universities switch this off. If yours does, export the calendar and use a file.'],
   google: ['https://calendar.google.com/calendar/ical/…/basic.ics', 'On a computer, open Google Calendar, then Settings. Pick your calendar on the left, choose Integrate calendar and copy the Secret address in iCal format. Keep it private. A work or university account may not show it.'],
@@ -310,7 +353,9 @@ document.addEventListener('click', e => {
   else if (id === 'now') load();
   else if (id === 'undo') run(async () => take(await api('undo', { body: { week } })));
   else if ('start' in D) session.start(picked(), V.ways);
-  else if ('take' in D) session.open(picked(), V.ways);
+  else if ('take' in D) session.open({ ...picked(), ftp: V.profile.power ? V.profile.ftp : null }, V.ways);
+  else if (id === 'news-ok') run(async () => { take(await api('news', { body: { week } })); $('weekname').focus?.(); });
+  else if (id === 'resend') { b.disabled = true; const { to, by } = V.outdated; run(async () => { const r = await (to === 'garmin' ? api('device', { body: { by } }) : api('outbox', { body: { to } })); toast(session.sentNote(to, r)); await load(week); }).then(() => { b.disabled = false; }); }
   else if (id === 'toai') $('chat').scrollIntoView();
   else if (D.act) {
     const d = picked();
@@ -324,10 +369,12 @@ document.addEventListener('click', e => {
   }
   else if (D.drop) change({ op: 'remove_event', id: D.drop });
   else if ('restore' in D) change({ op: 'restore_events', date: sel });
+  else if (D.routine) change({ op: 'remove_routine', id: D.routine });
+  else if (id === 'hrv-ask') change({ op: 'profile', hrv: !V.askHrv });
   else if (D.up) change({ op: 'raise_goal', id: D.up });
   else if (D.del) change({ op: 'remove_goal', id: D.del });
   else if (id === 'addgoal') {
-    const t = $('newgoal').value, target = { hours: 6, ftp: (V.profile.ftpFrom ? 200 : V.profile.ftp ?? 200) + 15, long: 3, rest: 1, strength: 2 }[t], had = V.goals.find(g => g.type === t && target != null);
+    const t = $('newgoal').value, target = { hours: 6, ftp: V.profile.ftp && !V.profile.ftpFrom ? V.profile.ftp + 15 : null, long: 3, rest: 1, strength: 2 }[t], had = !['event', 'own'].includes(t) && V.goals.find(g => g.type === t);
     const go = () => { const g = V.goals.findLast(g => g.type === t), f = g && ($('n-' + g.id) ?? $('t-' + g.id)); f?.focus(); f?.select?.(); };
     if (had) go(); else change({ op: 'add_goal', type: t, target, name: t === 'own' ? 'My goal' : 'My event' }).then(go);
   }
@@ -341,11 +388,18 @@ document.addEventListener('click', e => {
   else if (D.off) { const n = b.closest('details').querySelector('summary').firstChild.textContent.trim(); settings('sources/' + D.off, { method: 'DELETE' }).then(s => s && toast(`${n} is disconnected and its data is deleted${s.chatCleared ? ', with the chat that used it' : ''}.`)); }
   else if (D.sync) sync(D.sync);
   else if (id === 'i-send') { b.disabled = true; settings('send', { body: {} }).then(s => { b.disabled = false; s ? toast('Sent.') : settings('settings', { method: 'GET' }); }); }
+  else if (id === 'l-on') run(async () => drawLink(await api('link', { body: {} })));
+  else if (id === 'l-cancel') run(async () => { linkCode = ''; drawLink(await api('link?only=code', { method: 'DELETE' })); });
+  else if (id === 'l-off') run(async () => { drawLink(await api('link', { method: 'DELETE' })); toast('Syncing has stopped. Each device keeps its own plan. For up to 30 days this computer still listens for your iPhone, to tell it to remove the data it was lent.'); });
+  else if (id === 'l-copy') navigator.clipboard.writeText(linkCode).then(() => toast('Copied. Paste it in the iPhone app.'), () => toast('That couldn’t be copied.'));
   else if (D.watch) watch(D.watch);
   else if (D.unwatch) settings('folders', { method: 'DELETE', body: { path: D.unwatch } });
   else if (id === 'd-scan') settings('folders/scan');
   else if (D.ftp) run(async () => { take(await api('estimate', { body: { week } })); await trends(); });
   else if (D.review) { const [n, d] = [D.review.slice(0, -11), D.review.slice(-10)]; location.hash = 'plan'; setTimeout(() => { $('chat').scrollIntoView(); send(`Look back at my ride “${n}” on ${show(d, { day: 'numeric', month: 'long' })}. How did it go, and should anything change?`); }, 300); }
+  else if (id === 'g-yes') run(async () => { await api('ai/agree', { body: { on: true, titles: $('g-titles').checked } }); await load(week); $('say').focus(); });
+  else if (id === 'a-use') settings('ai', { body: { provider: 'included' } }).then(s => { if (s?.ai.ask) { location.hash = 'plan'; setTimeout(() => $('chat').scrollIntoView(), 300); } });
+  else if (id === 'a-stop') settings('ai/agree', { body: { on: false } }).then(s => s && toast('Stopped. Nothing more goes to the AI unless you agree again.'));
   else if (id === 'a-off') settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: '' } });
   else if (id === 'u-ready') desktop.restart();
   else if (id === 'u-check') desktop.check().then(drawUpdates);
@@ -354,14 +408,27 @@ document.addEventListener('click', e => {
   else if (id === 'wipeno') $('wipebox').hidden = true;
   else if (id === 'wipeyes') run(async () => { await api('wipe', { body: { sure: true } }); await window.desktop?.setKey(''); location.hash = ''; location.reload(); });
 });
+// A second press on the answer already given takes it back.
+$('segs').addEventListener('click', e => { const t = e.target; if (t.matches('input') && V.check[t.name] === t.value) change({ op: 'checkin', [t.name]: null }); });
 async function sync(id) {
   $('c-' + id).querySelector('.state').textContent = 'Syncing…';
   await run(() => api(`sources/${id}/sync`)); settings('settings', { method: 'GET' });
 }
-async function watch(path) { toast('Reading the rides in that folder…'); const s = await settings('folders', { body: { path } }); if (s) { $('d-path').value = ''; toast('Folder added.'); } }
+const restore = file => run(async () => {
+  let d; try { d = JSON.parse(await file.text()); } catch { throw new Error('That isn’t a LegRoom data file. It is the one that Settings, Download my data makes.'); }
+  const body = { plan: d?.plan, rides: d?.rides, nights: d?.nights, calendars: d?.calendars };
+  const big = JSON.stringify(body).length > 12e6; if (big) delete body.calendars; // the server takes up to 16 MB
+  const r = await api('restore', { body }); location.hash = 'plan'; await load();
+  toast(`Your plan is back${r.added ? `, with ${many(r.added, 'ride')}` : ''}. ${big ? 'Your calendars were too big to bring back. ' : ''}Add your calendar links and keys again in Settings, because the file doesn’t hold them.`);
+});
+async function watch(path) { toast('Reading the rides in that folder…'); const s = await settings('folders', { body: { path } }); if (!s) return; $('d-path').value = '';
+  const f = s.folders.find(f => f.path === path); toast(f?.rides ? `${many(f.rides, 'ride')} brought in. New ones follow by themselves.` : 'Folder added. New rides follow by themselves.');
+  if (route() === 'rides') drawRides(await api('rides', { method: 'GET' })); }
 document.addEventListener('change', async e => {
   const t = e.target, D = t.dataset;
   if (t.id === 'sleep' || t.name === 'hrv' || t.name === 'legs') { if (sel !== V.today) { sel = V.today; open = false; } change({ op: 'checkin', [t.name || t.id]: t.id === 'sleep' ? +t.value : t.value }); } // back to today, where the lines show what it did
+  else if (D.f === 'start' || D.f === 'hours') { if (t.value) change({ op: 'update_goal', id: D.goal, ...(D.f === 'start' ? { start: t.value } : { minutes: +t.value * 60 }) }); }
+  else if (t.id === 'restore' || t.id === 'restore-first') { const f = t.files[0]; t.value = ''; if (f) restore(f); }
   else if (D.goal) change({ op: 'update_goal', id: D.goal, [D.f]: D.f === 'flat' ? !!t.value : t.value }).then(() => { const g = V.goals.find(g => g.id === D.goal); if (g && D.f !== 'flat') t.value = g[D.f]; });
   else if (D.act === 'kind') change({ op: 'set_session', date: sel, kind: t.value });
   else if (D.act === 'start') pin(picked(), { start: t.value });
@@ -378,9 +445,11 @@ document.addEventListener('change', async e => {
   else if (D.drain) change({ op: 'mark_event', id: D.drain, draining: t.checked });
   else if (D.felt && t.value) run(async () => drawRides(await api('rides/' + D.felt, { body: { effort: t.value } })));
   else if (D.share) settings(`sources/${D.share}/ai`, { body: { on: t.checked } }).then(s => { if (!s) t.checked = !t.checked; });
+  else if (t.id === 'a-titles') settings('ai/titles', { body: { on: t.checked } }).then(s => { if (!s) t.checked = !t.checked; });
   else if (t.id === 'i-auto') settings('send', { body: { auto: t.checked } }).then(s => s || settings('settings', { method: 'GET' }));
   else if (t.id === 'f-kind') calKind();
   else if (t.name === 'ai') { $('a-key').value = ''; settings('ai', { body: { provider: t.value } }); }
+  else if (t.id === 's-power') $('s-ftpbox').hidden = !t.checked;
   else if (t.name === 'aim') $('s-event').hidden = t.value !== 'event';
   else if (t.id === 'fit') {
     const files = [...t.files]; let ok = 0; const bad = []; t.value = '';
@@ -396,16 +465,23 @@ const swap = (a, b) => { if (a !== b) run(async () => { const v = await api('swa
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target.id, val = id => $(id).value.trim(), nul = id => val(id) === '' ? null : +val(id);
   if (f === 'ask') send($('say').value);
-  if (f === 'addev') { if (mins(val('evb')) <= mins(val('eva'))) return toast('The end time needs to be after the start time.'); change({ op: 'add_event', date: sel, title: val('evt'), start: val('eva'), end: val('evb'), draining: $('evh').checked, away: !!$('evw')?.checked }); }
+  if (f === 'addev') { if (mins(val('evb')) <= mins(val('eva'))) return toast('The end time needs to be after the start time.'); change({ ...($('evr').checked ? { op: 'add_routine', days: [(day(sel).getDay() + 6) % 7] } : { op: 'add_event', date: sel }), title: val('evt'), start: val('eva'), end: val('evb'), draining: $('evh').checked, away: !!$('evw')?.checked }); }
+  if (f === 'routine') {
+    if (!ticked('w').length) return toast('Tick the days first.');
+    if (mins(val('w-to')) <= mins(val('w-from'))) return toast('The end time needs to be after the start time.');
+    await change({ op: 'add_routine', title: val('w-title') || 'Busy', days: ticked('w'), start: val('w-from'), end: val('w-to') }); e.target.reset(); $('a-more').open = false;
+  }
   if (f === 'setup') {
-    const aim = document.querySelector('[name=aim]:checked').value, ftp = nul('s-ftp'), hours = +val('s-hours');
+    const aim = document.querySelector('[name=aim]:checked').value, ftp = $('s-power').checked ? nul('s-ftp') : null, busyDays = ticked('s'), hours = +val('s-hours');
     if (aim === 'event' && !val('s-edate')) return toast('Add the date of your event.');
+    if (busyDays.length && !(mins(val('s-to')) > mins(val('s-from')))) return toast('The end time needs to be after the start time.');
     const town = val('s-town') && (await run(() => api('places?q=' + encodeURIComponent(val('s-town')), { method: 'GET' })))?.[0];
-    await change({ op: 'profile', ftp, ...(town ? { lat: town.lat, lon: town.lon, place: town.name } : {}), maxHr: nul('s-hr'), power: $('s-power').checked, trainer: $('s-trainer').checked },
-      ...(aim === 'ftp' && ftp ? [{ op: 'add_goal', type: 'ftp', target: Math.round(ftp * 1.06) }] : aim === 'event' ? [{ op: 'add_goal', type: 'event', name: val('s-ename') || 'My event', date: val('s-edate') }] : aim === 'long' ? [{ op: 'add_goal', type: 'long', target: Math.max(1.5, Math.round(hours * .45 * 2) / 2) }] : []),
+    await change({ op: 'profile', ftp, level: document.querySelector('[name=level]:checked').value, ...(town ? { lat: town.lat, lon: town.lon, place: town.name } : {}), maxHr: nul('s-hr'), power: $('s-power').checked, trainer: $('s-trainer').checked },
+      ...(busyDays.length ? [{ op: 'add_routine', title: 'Work or study', days: busyDays, start: val('s-from'), end: val('s-to') }] : []),
+      ...(aim === 'ftp' ? [{ op: 'add_goal', type: 'ftp', ...(ftp ? { target: Math.round(ftp * 1.06) } : {}) }] : aim === 'event' ? [{ op: 'add_goal', type: 'event', name: val('s-ename') || 'My event', date: val('s-edate'), start: val('s-estart') || '09:00', minutes: (+val('s-elong') || 4) * 60 }] : aim === 'long' ? [{ op: 'add_goal', type: 'long', target: Math.max(1.5, Math.round(hours * .45 * 2) / 2) }] : []),
       { op: 'add_goal', type: 'hours', target: hours }, { op: 'add_goal', type: 'rest', target: +val('s-rest') }, { op: 'finish_setup' });
     V.changed = undefined; render(); scrollTo(0, 0);
-    toast(val('s-town') && !town ? 'Your week is ready, but that town wasn’t found. Try it again under your week.' : 'Your week is ready. Add your calendar and Garmin in Settings to make it yours.');
+    toast(val('s-town') && !town ? 'Your week is ready, but that town wasn’t found. Try it again under your week.' : `Your week is ready. Add your calendar${TESTERS ? '' : ' and Garmin'} in Settings to make it yours.`);
   }
   if (f === 'ride') run(async () => { drawRides(await api('rides', { body: { name: val('r-name'), date: val('r-date'), time: val('r-time'), min: val('r-min'), km: val('r-km'), hr: val('r-hr'), effort: val('r-effort') } })); for (const k of ['name', 'min', 'km', 'hr']) $('r-' + k).value = ''; toast('Ride added.'); });
   if (f === 'feed') { if (!val('f-url')) return toast('Paste the calendar’s link, or use a file.'); if (await settings('feeds', { body: { name: val('f-name'), url: val('f-url') } })) { $('feed').reset(); calKind(); toast('Calendar added.'); } }
@@ -418,7 +494,7 @@ document.addEventListener('submit', async e => {
   if (f === 'ukey') { const u = await desktop.setKey(val('u-key')); if (u.refused) toast(u.refused); else $('u-key').value = ''; drawUpdates(u); }
   if (f === 'folder') { if (!val('d-path')) return toast('Paste the folder’s path first.'); watch(val('d-path')); }
   if (f === 'aikey') { if (!val('a-key')) return toast('Paste your key first.'); if (await settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: val('a-key') } })) { $('a-key').value = ''; toast('Key saved. Try a message on the Plan page.'); } }
-  if (f === 'me') { await change({ op: 'profile', ftp: nul('m-ftp'), maxHr: nul('m-hr'), power: $('m-power').checked }); await settings('settings', { method: 'GET' }); toast('Saved.'); }
+  if (f === 'me') { await change({ op: 'profile', ftp: nul('m-ftp'), maxHr: nul('m-hr'), power: $('m-power').checked, level: val('m-level') || null }); await settings('settings', { method: 'GET' }); toast('Saved.'); }
 });
 
 let from = null;
@@ -430,8 +506,18 @@ $('week').addEventListener('dragend', () => { from = null; over(null); });
 
 // Pick up a new day, a fresh calendar or a finished sync when the window comes back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && V?.setup && !busy && route() === 'plan' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) load(V.thisWeek ? undefined : week); });
+// Rides and calendar changes that arrive while the page is open show up without a reload, but never while the rider is in the middle of something.
+async function freshen() {
+  if (document.hidden || !V?.setup || busy || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.querySelector('dialog[open]')) return;
+  const p = await api('pulse', { method: 'GET' }).catch(() => null); if (!p || p.pulse === V.pulse) return;
+  const v = route(), changed = V.changed;
+  if (v === 'plan') { await load(V.thisWeek ? undefined : week); if (changed && !V.changed) { V.changed = changed; render(); } }
+  else if (v === 'rides') { V.pulse = p.pulse; drawRides(await api('rides', { method: 'GET' })); }
+}
+setInterval(freshen, 6e4);
 // ---- The installed app: its title bar and updates
 function drawUpdates(u) {
+  if (TESTERS) { $('u-state').textContent = `You have version ${u.version}.`; return; }
   $('u-ready').hidden = u.status !== 'ready'; $('u-ready').textContent = `Restart to update to ${u.next}`;
   $('u-state').innerHTML = `You have version ${esc(u.version)}. ` + ({ latest: 'It is the newest.', checking: 'Checking…', downloading: `Downloading ${esc(u.next)}, ${u.percent}%.`, ready: `Version ${esc(u.next)} is ready and goes in when you close the app.`, off: 'Automatic updates need a key first.', error: `<span class="clash">${esc(u.error)}</span>` }[u.status] ?? '');
   $('ukey').hidden = u.key ? u.status !== 'error' : u.status !== 'off' && u.status !== 'error'; $('u-off').hidden = !u.key; $('u-check').disabled = ['checking', 'downloading', 'ready'].includes(u.status);
@@ -442,7 +528,7 @@ if (window.desktop) {
   addEventListener('focus', () => { if (V?.setup && route() === 'settings' && !/INPUT|SELECT/.test(document.activeElement?.tagName)) settings('settings', { method: 'GET' }); }); // a sign-in may have finished in the browser
 }
 
-await load();
+await load(); lookLink();
 const back = new URLSearchParams(location.search), done = back.get('connected'), failed = back.get('failed'); // coming back from a sign-in
 if (done || failed) history.replaceState(null, '', location.pathname + location.hash);
 if (V && route() !== 'plan') dispatchEvent(new HashChangeEvent('hashchange'));

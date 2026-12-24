@@ -15,7 +15,7 @@ struct SettingsView: View {
                 if let settings = model.settings {
                     Section {
                         ForEach(settings.sources.filter { Services.onPhone.contains($0.id) || $0.stored }) { source in
-                            NavigationLink { SourceView(id: source.id) } label: { LabeledContent(source.name, value: source.on ? source.error == nil ? "Connected" : "Needs attention" : source.stored ? "Data kept" : "Not connected") }
+                            NavigationLink { SourceView(id: source.id) } label: { LabeledContent(source.name, value: source.on ? source.error == nil ? "Connected" : "Needs attention" : source.borrowed ? "From your computer" : source.stored ? "Data kept" : "Not connected") }
                         }
                         NavigationLink { AIView() } label: { LabeledContent("AI coach", value: settings.ai.ready ? settings.ai.options.first { $0.id == settings.ai.provider }?.name ?? "" : "Not set up") }
                     } header: { Heading("Connections") } footer: { Footnote("Nothing from a connected service goes to an AI unless you switch it on.") }
@@ -25,7 +25,15 @@ struct SettingsView: View {
                     Toggle("Morning reminder", isOn: $reminder)
                     if reminder { DatePicker("Time", selection: Binding(get: { Clock.date(reminderTime) }, set: { reminderTime = Clock.minutes($0) }), displayedComponents: .hourAndMinute) }
                 } footer: { Footnote("Shows that day’s session. It covers up to two weeks after you last opened the app.") }
-                if let profile = model.settings?.profile { Section(header: Heading("You")) { NavigationLink("Your riding details") { ProfileView(profile: profile) } } }
+                if let profile = model.settings?.profile {
+                    Section(header: Heading("You")) {
+                        NavigationLink("Your riding details") { ProfileView(profile: profile) }
+                        NavigationLink("Weather, indoor riding and travel") { AroundView() }
+                    }
+                }
+                Section {
+                    NavigationLink { LinkView() } label: { LabeledContent("Sync with your computer", value: model.link?.on == true ? model.link?.error == nil ? "On" : "Not in reach" : "Off") }
+                } footer: { Footnote("One plan on both, over your own Wi-Fi. No account is needed.") }
                 Section {
                     Button("Bring my plan from the computer") { importing = true }
                     Button("Delete everything", role: .destructive) { wiping = true }
@@ -38,7 +46,7 @@ struct SettingsView: View {
             .onChange(of: reminder) { Task { if reminder, !(await Reminders.ask()) { reminder = false; model.problem = "Notifications are off for \(Product.name). Turn them on in the Settings app first." }; await remind() } }
             .onChange(of: reminderTime) { Task { await remind() } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in if case .success(let file) = result { Task { if await model.importPlan(file) { dismiss() } } } }
-            .confirmationDialog("Delete your plan, rides, chat and keys from this iPhone? This can’t be undone.", isPresented: $wiping, titleVisibility: .visible) { Button("Delete it all", role: .destructive) { Task { await model.wipe(); dismiss() } } }
+            .confirmationDialog("Delete your plan, rides, chat and keys from this iPhone? This can’t be undone. A linked computer keeps its own copy.", isPresented: $wiping, titleVisibility: .visible) { Button("Delete it all", role: .destructive) { Task { await model.wipe(); dismiss() } } }
         }
     }
     private func remind() async { if reminder { if model.plan?.thisWeek == false { await model.load() } else { await model.planReminders() } } else { Reminders.schedule([]) } }
@@ -53,7 +61,7 @@ struct SettingsView: View {
             } else if model.calendarRefused {
                 Button("Allow calendar access in Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
             } else { Button("Use my iPhone calendar") { Task { await model.askForCalendar() } } }
-        } header: { Heading("Calendars to plan around") } footer: { Footnote("Any account on your iPhone works, including Outlook and Google. Add one in the Settings app, under Apps, Calendar, Calendar Accounts. The Outlook app’s own calendar only shows if that account is added there too.") }
+        } header: { Heading("Calendars to plan around") } footer: { Footnote("Any account on your iPhone works, including Outlook and Google. Add one in the Settings app, under Apps, Calendar, Calendar Accounts. The Outlook app’s own calendar only shows if that account is added there too. If you travel to work or university, an event’s place is only used to tell whether it’s away from home. The place isn’t saved or sent anywhere.") }
     }
 }
 
@@ -75,7 +83,7 @@ private struct SourceView: View {
                 if Services.onPhone.contains(id) { Section {
                     if model.syncing.contains(id) { HStack(spacing: 10) { ProgressView(); Text("Syncing") } } else if let error = source.error { Text(error).foregroundStyle(Color.hard) } else if source.on { Text(state(source)) }
                     if source.on { Button("Sync now") { Task { await model.sync(source) } }.disabled(model.syncing.contains(id)) }
-                } footer: { Footnote(id == "garmin" ? "Reads your sleep, HRV and rides." : "Reads rides from other services, and can put your sessions on your Garmin or Wahoo. Rides that reached it from Strava or Garmin are skipped.") } } else { Section { Text("These rides came over from your computer. \(source.name) can’t be connected on the iPhone yet.") } }
+                } footer: { Footnote(id == "garmin" ? "Reads your sleep, HRV and rides." : "Reads rides from other services, and can put your sessions on your Garmin or Wahoo. Rides that reached it from Strava or Garmin are skipped.") } } else { Section { Text("This data came over from your computer. \(source.name) can’t be connected on the iPhone yet.") } }
                 if Services.onPhone.contains(id), !source.on || source.error != nil {
                     Section {
                         SecureField(id == "garmin" ? "Personal API key" : "API key", text: $key)
@@ -127,7 +135,7 @@ private struct AIView: View {
                     SecureField(chosen.key ? "Key saved" : "\(chosen.who) API key", text: $key)
                     Button("Save key") { saving = true; Task { if await model.setting("POST", "/api/ai", ["provider": chosen.id, "key": key]) { key = ""; model.note = "Key saved" }; saving = false } }.disabled(key.isEmpty || saving)
                     if chosen.key { Button("Remove key", role: .destructive) { Task { _ = await model.setting("POST", "/api/ai", ["provider": chosen.id, "key": ""]) } } } else if let url = URL(string: chosen.keys) { Link("Get your \(chosen.who) key", destination: url) }
-                } footer: { Footnote("\(chosen.about) \(chosen.data)\n\nEach message sends \(chosen.who) your plan, goals, riding details, calendar titles, check-in, recovery, training load, rides and recent chat. Each connected service has its own switch.") }
+                } footer: { Footnote("\(chosen.about) \(chosen.data)\n\nEach message sends \(chosen.who) your plan, goals, riding details, travel time and cycling there and back, calendar titles, check-in, recovery, training load, rides and recent chat. Each connected service has its own switch.") }
             }
         }
         .navigationTitle("AI coach").navigationBarTitleDisplayMode(.inline)
@@ -144,9 +152,6 @@ private struct ProfileView: View {
     @State private var latest = Date.now
     @State private var prefer = "any"
     @State private var power = false
-    @State private var trainer = false
-    @State private var town = ""
-    @State private var found: [Place] = []
 
     var body: some View {
         Page {
@@ -154,27 +159,60 @@ private struct ProfileView: View {
                 LabeledContent("FTP in watts") { TextField("Not set", value: $ftp, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 LabeledContent("Highest heart rate") { TextField("Not set", value: $heart, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
                 Toggle("I have a power meter", isOn: $power)
-                Toggle("I can ride indoors", isOn: $trainer)
             }
             Section(header: Heading("When you can ride")) {
                 DatePicker("Earliest start", selection: $earliest, displayedComponents: .hourAndMinute)
                 DatePicker("Latest finish", selection: $latest, displayedComponents: .hourAndMinute)
                 Picker("Best time", selection: $prefer) { Text("Any time").tag("any"); Text("Mornings").tag("morning"); Text("Evenings").tag("evening") }
             }
-            Section {
-                HStack { TextField("Search for a town", text: $town).onSubmit(search); Button("Search", action: search).disabled(town.count < 2) }
-                ForEach(found) { place in Button(place.name) { Task { if await model.change(Op("profile", ["lat": place.lat, "lon": place.lon, "place": place.name])) { found = []; town = ""; model.note = "Using \(place.name)"; await model.loadSettings() } } } }
-            } header: { Heading("Daylight and weather") } footer: { Footnote(profile.place.isEmpty ? "Using London for daylight, with no weather, until you pick a town." : "Using \(model.settings?.profile.place ?? profile.place).") }
         }
         .navigationTitle("Your riding details").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) } }
-        .onAppear { ftp = profile.ftp; heart = profile.maxHr; earliest = Clock.date(profile.earliest); latest = Clock.date(profile.latest); prefer = profile.prefer; power = profile.power; trainer = profile.trainer }
+        .onAppear { ftp = profile.ftp; heart = profile.maxHr; earliest = Clock.date(profile.earliest); latest = Clock.date(profile.latest); prefer = profile.prefer; power = profile.power }
     }
-    private func search() { Task { found = await model.places(town); if found.isEmpty, model.problem == nil { model.problem = "No match. Try a bigger town nearby." } } }
     private func save() {
         let from = Clock.minutes(earliest), to = Clock.minutes(latest)
         if to - from < 60 { model.problem = "Leave at least an hour between the earliest start and latest finish."; return }
-        let fields: [String: Any] = ["ftp": ftp ?? NSNull(), "maxHr": heart ?? NSNull(), "earliest": Clock.time(from), "latest": Clock.time(to), "prefer": prefer, "power": power, "trainer": trainer]
+        let fields: [String: Any] = ["ftp": ftp ?? NSNull(), "maxHr": heart ?? NSNull(), "earliest": Clock.time(from), "latest": Clock.time(to), "prefer": prefer, "power": power]
         Task { if await model.change(Op("profile", fields)) { await model.loadSettings(); dismiss() } }
     }
+}
+
+/// The simple settings. Each says underneath what it is doing to the week on screen, in words from the planning rules.
+private struct AroundView: View {
+    @Environment(AppModel.self) private var model
+    @State private var town = ""
+    @State private var found: [Place] = []
+
+    var body: some View {
+        Page {
+            if let plan = model.plan {
+                let me = plan.profile, travel = me.travel ?? 0
+                Section {
+                    if me.lat != nil { LabeledContent("Town", value: me.place.isEmpty ? "Set" : me.place) }
+                    HStack { TextField("Search for a town", text: $town).onSubmit(search); Button("Search", action: search).disabled(town.count < 2) }
+                    ForEach(found) { place in Button(place.name) { Task { if await put(["lat": place.lat, "lon": place.lon, "place": place.name]) { found = []; town = "" } } } }
+                    if me.lat != nil { Button("Remove my town") { Task { await put(["lat": NSNull()]) } } }
+                } header: { Heading("Where you live") } footer: { Footnote("\(effect(plan.around?.town)) What you type, and then the town’s rough position, go to Open-Meteo for the forecast. Without a town, daylight is for London.") }
+                Section {
+                    Picker("Ride outside in", selection: Binding(get: { me.wet ?? "light" }, set: { new in Task { await put(["wet": new]) } })) { Text("Dry weather only").tag("none"); Text("Up to light rain").tag("light"); Text("Any rain").tag("any") }
+                    Toggle("Ride outside in the dark", isOn: Binding(get: { me.dark ?? false }, set: { on in Task { await put(["dark": on]) } }))
+                } header: { Heading("Outside") } footer: { Footnote("\(effect(plan.around?.outside))") }
+                Section {
+                    Picker("Ride indoors", selection: Binding(get: { !me.trainer ? "no" : me.indoors == true ? "always" : "bad" }, set: { new in Task { await put(["trainer": new != "no", "indoors": new == "always"]) } })) { Text("I can’t").tag("no"); Text("When it’s bad outside").tag("bad"); Text("Always").tag("always") }
+                    if me.trainer { Stepper(value: Binding(get: { me.indoorMax ?? 120 }, set: { new in Task { await put(["indoorMax": new]) } }), in: 60...300, step: 15) { LabeledContent("For up to", value: Clock.length(me.indoorMax ?? 120)) } }
+                } header: { Heading("Indoors") } footer: { Footnote("\(effect(plan.around?.indoors))") }
+                Section {
+                    Stepper(value: Binding(get: { travel }, set: { new in Task { await put(["travel": new]) } }), in: 0...180, step: 5) { LabeledContent("Each way", value: travel == 0 ? "Not set" : Clock.length(travel)) }
+                    if travel > 0 { Toggle("I cycle there and back", isOn: Binding(get: { me.cycleIn ?? false }, set: { on in Task { await put(["cycleIn": on]) } })) }
+                } header: { Heading("Work or university") } footer: { Footnote("\(effect(plan.around?.travel)) If you use the AI, it gets the settings on this page and the minutes you cycle on each day, but not your town.") }
+            }
+        }
+        .navigationTitle("Planned around").navigationBarTitleDisplayMode(.inline)
+        .scrollDismissesKeyboard(.interactively)
+        .onDisappear { Task { await model.loadSettings() } }
+    }
+    private func effect(_ text: String?) -> String { text.map { $0 + "." } ?? "" }
+    @discardableResult private func put(_ fields: [String: Any]) async -> Bool { await model.change(Op("profile", fields)) }
+    private func search() { Task { found = await model.places(town); if found.isEmpty, model.problem == nil { model.problem = "No match. Try a bigger town nearby." } } }
 }

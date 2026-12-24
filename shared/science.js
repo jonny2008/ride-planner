@@ -13,7 +13,7 @@ const doi = (authors, year, about, id, full = false) => ({ authors, year, about,
 export const TOPICS = [
   {
     id: 'hard', title: 'One or two hard sessions a week', level: 'some', who: 'Cyclists and skiers',
-    does: 'A week with six planned hours or more has up to two hard sessions. From three to six hours it has one, and below that none. Easier weeks, and days when your recovery is low, hold it to one. It avoids putting them on back-to-back days.',
+    does: 'A week with six planned hours or more has up to two hard sessions. From three to six hours it has one, and below that none. Easier weeks, and days when your recovery is low, hold it to one, and riders who are new or ride little have fewer still at first. It avoids putting them on back-to-back days.',
     found: 'In a seven-week study of 35 recreational cyclists, two sessions a week of 4 × 8 minutes improved fitness more than easy riding alone. 4 × 4 and 4 × 16 minutes didn’t clearly beat it. In 15 elite skiers and biathletes, two longer interval sessions a week did better than four shorter ones.',
     unsure: 'Nobody has shown that two is the right number for every rider. The hour limits and the gap between hard days are our judgement.',
     sources: [doi('Seiler and others', 2011, 'Interval length and intensity in cyclists', '10.1111/j.1600-0838.2011.01351.x'), doi('Tønnessen and others', 2020, 'Two or four interval sessions a week', '10.3390/ijerph17093190')],
@@ -27,10 +27,17 @@ export const TOPICS = [
   },
   {
     id: 'long', title: 'Longer rides, a step at a time', level: 'weak', who: 'Runners, not cyclists',
-    does: 'The long ride goes at most 15 minutes, or a tenth, past your longest ride in the last 30 days, until it reaches your goal. It is always at least 90 minutes, even if that is a bigger jump, and at most 5 hours. With no rides recorded, there is nothing to compare with, so shorten it if it looks too much.',
+    does: 'The long ride goes at most 15 minutes, or a tenth, past your longest ride in the last 30 days, until it reaches your goal. It is always at least 90 minutes, even if that is a bigger jump, and at most 5 hours. With no rides recorded, it goes by how much you said you ride, or shorten it if it looks too much.',
     found: 'Among 5,205 runners, overuse injuries were more common after a run more than a tenth longer than any in the last 30 days.',
     unsure: 'That study watched runners and didn’t test a rule, and cycling doesn’t have the impact of running. We found no matching study of cyclists, so the step is our guess. For rides under two and a half hours it is more than a tenth. That long rides help you hold your effort late in an event makes sense, but isn’t well tested.',
     sources: [doi('Schuster Brandt Frandsen and others', 2025, 'Longer runs and injury', '10.1136/bjsports-2024-109380', true), doi('Maunder and others', 2021, 'Holding your effort late in long events', '10.1007/s40279-021-01459-0')],
+  },
+  {
+    id: 'start', title: 'Starting from what you ride now', level: 'weak', who: 'New runners, not cyclists',
+    does: 'If you say you ride less than six hours a week, the plan starts near that. If you are new, that is an hour and a half in short, easy rides. Each week can then be half an hour, or a tenth, longer, until it reaches the hours you asked for. Rides you record can move it on faster. New riders get nothing hard for four weeks, and riders on an hour or two a week for two.',
+    found: 'Among 874 new runners, those who added more than 30% to their distance over two weeks seemed to get more of some injuries than those who added less than 10%, but the difference could be chance. In a trial of 532 new runners, a slower 13-week build-up led to as many injuries as a standard 8-week one.',
+    unsure: 'We found no matching study of cyclists. That a gentle start prevents injury isn’t shown. We do it because a week you can finish is more use than one you can’t. The amounts and the weeks without hard sessions are our choice.',
+    sources: [doi('Nielsen and others', 2014, 'Weekly distance and injury in new runners', '10.2519/jospt.2014.5164'), doi('Buist and others', 2008, 'Slower or standard build-up in new runners', '10.1177/0363546507307505')],
   },
   {
     id: 'recovery', title: 'Changing today to match your recovery', level: 'some', who: 'Runners, cyclists and other athletes',
@@ -125,7 +132,7 @@ export const TOPICS = [
   },
   {
     id: 'calendar', title: 'Calendar, weather and daylight', level: 'ours', who: null,
-    does: 'Rides go in free gaps with 30 minutes kept clear on each side of a commitment. Travel to anything away from home is kept free too, and with less than two hours at home in between, you are taken to stay out. For the next few days the forecast is read hour by hour, so a ride can go in the dry part of a day. Rain, snow, ice, thunderstorms, gusts of 60 km/h and darkness move rides indoors if you can ride there. If you can’t, the plan avoids everything but rain and the dark. Missed rides aren’t all squeezed into the days left.',
+    does: 'Rides go in free gaps with 30 minutes kept clear on each side of a commitment. Travel to anything away from home is kept free too, and with less than two hours at home in between, you are taken to stay out. For the next few days the forecast is read hour by hour, so a ride can go in the dry part of a day. Rain, snow, ice, thunderstorms, gusts of 60 km/h and darkness move rides indoors if you can ride there. If you can’t, the plan avoids everything but rain and the dark. Missed rides aren’t all squeezed into the days left. When a commitment is added, moved or dropped, the other days stay as they were wherever that still fits your hours, recovery and goals.',
     found: null,
     unsure: 'These rules are about fitting riding into your life, so we made them ourselves.',
     sources: [],
