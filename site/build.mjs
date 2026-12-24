@@ -2,12 +2,17 @@
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TOPICS } from '../shared/science.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
 
 export const NAME = 'LegRoom'; // the working name for the alpha: change it here and the whole page follows
 const MARK = NAME.replace(/^Leg/, '<b>$&</b>'); // the name as a logo: a bold Leg and a lighter Room
 const WORDS = { NAME, MARK, SITE: 'https://legroom.me', CONTACT: 'hello@legroom.me', OWNER: 'Johnny' };
+// The scores come from the apps' own Science page, so the two can't drift apart.
+const rules = level => TOPICS.filter(t => t.level === level), items = level => rules(level).map(t => `<li>${t.title}</li>`).join('');
+const papers = [...new Map(TOPICS.flatMap(t => t.sources).map(s => [s.url, s])).values()];
+Object.assign(WORDS, { GOOD: items('good'), SOME: items('some'), WEAK: items('weak'), OURS: items('ours'), RULES: TOPICS.length, JUDGED: rules('ours').length, STUDIED: TOPICS.length - rules('ours').length, PAPERS: papers.length, FULL: papers.filter(s => s.full).length, BRIEF: papers.filter(s => !s.full).length });
 
 export function build(out = path.join(here, 'dist')) {
   rmSync(out, { recursive: true, force: true });

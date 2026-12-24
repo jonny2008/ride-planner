@@ -51,10 +51,14 @@ test('a bad night and heavy legs each take over the connection lines', () => {
   assert.deepEqual(turned({ legs: 'heavy' }), ['legs']);
 });
 
-test('the ratings on the page match the Science page', () => {
-  const shown = [...read('index.html').matchAll(/<dt>([^<]+)<\/dt><dd><b>([^<]+)<\/b>/g)];
-  assert.deepEqual(shown.map(m => m[2]), Object.values(LEVELS).map(l => l[0]));
-  for (const [, title, level] of shown) assert.equal(LEVELS[TOPICS.find(t => t.title === title).level][0], level, title);
+test('the scores on the page match the Science page', () => {
+  const html = read('index.html'), rows = html.match(/<ol class="scores">.*?<\/ol>/s)[0].split('<div class="mark">').slice(1);
+  const wanted = Object.entries(LEVELS).map(([key, [name]], i) => ({ score: 3 - i, name, rules: TOPICS.filter(t => t.level === key).map(t => t.title) }));
+  assert.deepEqual(rows.map(r => ({ score: +r.match(/<strong>(\d)/)[1], name: r.match(/<h3>([^<]+)/)[1], rules: [...r.matchAll(/<li>([^<]+)<\/li>/g)].map(m => m[1]) })), wanted);
+  for (const [i, r] of rows.entries()) assert.equal(r.split('class="on"').length - 1, 3 - i);
+  assert.ok(wanted.every(w => w.rules.length));
+  assert.ok(html.includes(`<strong>${TOPICS.filter(t => t.level !== 'ours').length} of ${TOPICS.length}</strong>`));
+  for (const t of TOPICS) if (t.level !== 'ours') assert.ok(t.sources.length, t.title);
 });
 
 test('the site is ready for a public host', () => {
