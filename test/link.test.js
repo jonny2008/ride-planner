@@ -9,6 +9,8 @@ import { join, pieces, stamp, stampAll, whole } from '../server/merge.js';
 import { open, seal, newKey } from '../server/seal.js';
 import { freshState, openStore } from '../server/store.js';
 
+process.env.LEGROOM_AI_URL = ''; // the real service is never used in tests
+
 const now = new Date(2027, 0, 19, 7, 30), DAY = '2027-01-21';
 const event = (uid, title, from, to, more = '') => `BEGIN:VEVENT\nUID:${uid}\nSUMMARY:${title}\nDTSTART:${from}\nDTEND:${to}\n${more}END:VEVENT\n`;
 const ics = (...e) => `BEGIN:VCALENDAR\n${e.join('')}END:VCALENDAR`.replace(/\n/g, '\r\n');

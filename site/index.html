@@ -126,15 +126,15 @@
     <p class="note">Screens from test versions, filled with made-up data.</p>
     <div class="split pair" id="ai">
       <h2>Rather talk it through with an AI?</h2>
-      <p>The chat is optional. Tell it what’s going on and it suggests changes, but nothing moves until you press Apply. <b>It’s private until you use it:</b> none of your training or calendar goes to an AI until you send a message. Then it goes straight from your device to the company you picked, never through us. Some free ones may train on it. <a href="#data">See what it’s sent</a>.</p>
+      <p>The chat is optional. Tell it what’s going on and it suggests changes, but nothing moves until you press Apply. <b>It’s private until you use it:</b> none of your training or calendar goes to an AI until you send a message. From version 0.9.1 the Windows app includes an AI. You agree first, then each message passes through our service to it. We don’t keep it, and it isn’t used to train AI. You can use your own AI company instead, and then it never goes through us, though some free ones may train on it. <a href="#data">See what it’s sent</a>.</p>
     </div>
   </section>
 
   <section class="field" id="data">
-    <h2>Private by design. We never see your training.</h2>
+    <h2>Private by design. We don’t keep your training.</h2>
     <ul class="pillars">
-      <li><h3>No account</h3><p>There’s no %NAME% account to sign up for. The optional AI and connected services use your own accounts with them.</p></li>
-      <li><h3>No cloud of ours</h3><p>Your plan, rides and check-ins are saved on your own device. We don’t run a server that holds them, so we only see them if you send them to us.</p></li>
+      <li><h3>No account</h3><p>There’s no %NAME% account to sign up for, and the AI included on Windows needs none either. An AI company you pick yourself, and services you connect, use your own accounts with them.</p></li>
+      <li><h3>No cloud of ours</h3><p>Your plan, rides and check-ins are saved on your own device. We don’t run a server that holds them, so nobody here can look through them. If you use the AI chat, your message and what it needs pass through our service and aren’t kept.</p></li>
       <li><h3>You choose what leaves</h3><p>Your data only goes out for things you use, such as a forecast for your town or a message to an AI. The Windows app also checks for updates. It’s all listed below.</p></li>
     </ul>
     <h3 class="sub">What it works with</h3>
@@ -159,7 +159,7 @@
       <div><h3>Where it goes</h3>
         <dl>
           <dt>Weather</dt><dd>If you look up a town, your search and the town’s location go to Open-Meteo to get the forecast.</dd>
-          <dt>AI, only if you use it</dt><dd>It needs a key from the company you pick, which checks it when you save it. Each message then goes to that company, with your plan, goals, riding details, travel to work or university (how long it takes and which days you cycle), the times of your calendar events and regular commitments and whether they are draining (their names stay out unless you switch them on, which the iPhone app can’t do yet), check-in, recovery, training load, rides and recent chat. Some free options may train on it or pass it on. Settings says what each one does.</dd>
+          <dt>AI, only if you use it</dt><dd>From version 0.9.1, the Windows app includes an AI. You agree first, and each message then passes through our own service to an AI that Cloudflare runs. Cloudflare says it doesn’t train on it, or keep it unless its legal obligations or commitments require it. We only count messages, using a random number for your copy of the app. If you’d rather use your own AI company, or you’re on iPhone, you add its key and messages go straight to it. Either way, a message carries your plan, goals, riding details, travel to work or university (how long it takes and which days you cycle), the times of your calendar events and regular commitments and whether they are draining (from version 0.9 their names stay out unless you switch them on, which the iPhone app can’t do yet; earlier versions send the names too), check-in, recovery, training load, rides (with their names) and recent chat. Data from connected services never goes to the included AI, but ride files you add yourself do. With your own company, some free options may train on what they get or pass it on, and Settings says what each one does. More is on the <a href="privacy.html">privacy page</a>.</dd>
           <dt>Services you connect</dt><dd>The app contacts them, and any calendar link you add, to fetch your data. If you choose, your planned sessions go to intervals.icu, which can pass them on to a Garmin or Wahoo.</dd>
           <dt>Updates</dt><dd>The Windows app checks GitHub for new versions.</dd>
           <dt>Leaving</dt><dd>You can delete your plan, rides, check-ins and chat from Settings. That can’t take back what was already sent to an AI company or another service. The Windows app can save a copy of your data first. Sessions you downloaded or copied to a device stay there until you delete them.</dd>

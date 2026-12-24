@@ -1,6 +1,6 @@
 # LegRoom
 
-Plans your cycling week around your calendar, recovery, weather and goals. It is a Windows app with a companion for iPhone, and everything it knows stays on your own devices.
+Plans your cycling week around your calendar, recovery, weather and goals. It is a Windows app with a companion for iPhone, and what it knows is stored on your own devices. "What goes where" below lists what leaves them.
 
 ## Install it on Windows
 
@@ -53,7 +53,7 @@ All of these are in **Settings**, and all are optional.
 
 Terms were checked on 22 December 2026. Left out: **Strava** bans its data in AI apps, **Oura** only allows AI through its own connector, **Wahoo** doesn't let apps pass its data on, and **Withings** can't sign in to an app that runs only on your computer.
 
-- **AI:** needed only for a real conversation in the chat. Without one, the chat still handles common requests, such as a bad night, an exam, an easy day or fewer hours (`server/quick.js`). That part runs on your computer and sends nothing. An included AI that needs no key is built but switched off until its service is running ([ai-service/README.md](ai-service/README.md)). Until then, or if you prefer your own, pick one of these and paste its key.
+- **AI:** needed only for a real conversation in the chat. Without one, the chat still handles common requests, such as a bad night, an exam, an easy day or fewer hours (`server/quick.js`). That part runs on your computer and sends nothing. An AI is included on Windows, with no key or account and a daily limit ([ai-service/README.md](ai-service/README.md)). It asks you to agree before anything is sent, and data from connected services never goes to it. If you prefer your own, pick one of these and paste its key.
 
 | Option | Cost | Can it use data from connected services? | Get a key |
 |---|---|---|---|
@@ -125,7 +125,7 @@ Linked calendars are read again while the app is open. If a new, moved or droppe
 ## What goes where
 
 - The week is built on your computer by fixed rules in `shared/engine.js`. The AI only suggests changes, and nothing changes until you press Apply.
-- With no AI set up, chat messages stay on your computer, and an AI you add later never sees that part of the chat. Otherwise, a chat message sends the AI you picked your plan, goals, when your calendar events and regular commitments are and whether they are draining, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer, the hours and weather you ride in, how many minutes away work or university is, and on which days you cycle there) and recent chat. The names of calendar events go only if you switch that on. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
+- With no AI in use, chat messages stay on your computer, and an AI you add later never sees that part of the chat. Otherwise, a chat message sends the AI you use (the included one through LegRoom’s own service on Cloudflare, after you agree) your plan, goals, when your calendar events and regular commitments are and whether they are draining, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer, the hours and weather you ride in, how many minutes away work or university is, and on which days you cycle there) and recent chat. The names of calendar events go only if you switch that on. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
 - Claude Opus 5.6 needs 30-day data retention. If it declines a message, another Claude model answers.
 - If you set a town, the name you type and its coordinates, rounded to about a kilometre, go to Open-Meteo for the forecast. That service is free for non-commercial use.
 - The plan only uses whether an event is away from home. The place itself stays in the calendar copy on your computer and in your data download. Your town, event places and your away marks never go to the AI, but the minutes you cycle there and back on each day do.

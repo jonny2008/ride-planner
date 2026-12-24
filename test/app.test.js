@@ -28,6 +28,8 @@ import { markOrigins, stateFor } from '../server/sources.js';
 import { readForecast } from '../server/weather.js';
 import { buildWeek } from '../server/week.js';
 
+process.env.LEGROOM_AI_URL = ''; // the real service is never used in tests
+
 process.env.TZ = 'Europe/London'; // the made-up days are in British time
 
 const now = new Date(2027, 0, 19, 7, 30); // a Tuesday
@@ -724,16 +726,16 @@ test('the included AI: off without its service, asks first, never gets a service
   try {
     let v = await call('view'); assert.deepEqual([v.ai, v.aiAsk], [true, true]);
     aiSaw = null; aiAnswer = { reply: 'Hello.', changes: [] };
-    const no = await call('chat', { text: 'hi' }); assert.deepEqual([no.status, no.code, aiSaw], [403, 'ai_agree', null]); assert.equal(store.messages().length, 0);
+    const no = await call('chat', { text: 'hi' }); assert.deepEqual([no.messages.at(-1).text, aiSaw], [HELP, null]); await call('chat', { text: 'I slept 4 hours' }); assert.equal(aiSaw, null); await call('chat', undefined, 'DELETE'); // saying no costs nothing, and nothing is sent
     store.setNight('garmin', '2027-01-19', { sleep: 3.3, hrv: 'low', ms: 41 });
     s = await call('ai/agree', { on: true }); assert.deepEqual([s.ai.ask, s.ai.provider], [false, 'included']); assert.equal((await call('sources/garmin/ai', { on: true })).status, 400);
     store.setDoc('sharing', { on: ['garmin'], ever: ['garmin'], who: INCLUDED.who, from: 0 }); // even if the setting were forced on
     v = await call('chat', { text: 'one' }); assert.equal(v.messages.length, 2); assert.equal(aiSaw.provider.id, 'included'); assert.match(aiSaw.key, /^[0-9a-f-]{36}$/); assert.ok(!JSON.stringify(aiSaw.messages).includes('3.3') && !JSON.stringify(aiSaw.messages).includes('Garmin'));
     const id = aiSaw.key; await call('chat', { text: 'two' }); assert.equal(aiSaw.key, id); assert.ok(!JSON.stringify(await call('settings')).includes(id));
-    await call('ai/agree', { on: false }); assert.equal((await call('chat', { text: 'three' })).status, 403);
+    await call('ai/titles', { on: true }); aiSaw = null; await call('ai/agree', { on: false }); await call('chat', { text: 'three' }); assert.equal(aiSaw, null); assert.equal((await call('settings')).ai.titles, false);
     await call('ai/agree', { on: true }); await call('chat', { text: 'four' }); assert.ok(!JSON.stringify(aiSaw.messages).includes('two'));
     store.setSecret('groq', 'k'); await call('ai', { provider: 'groq' }); assert.equal((await call('view')).aiAsk, false); // a rider's own key still works
-  } finally { delete process.env.LEGROOM_AI_URL; await call('wipe', { sure: true }); }
+  } finally { process.env.LEGROOM_AI_URL = ''; await call('wipe', { sure: true }); }
 });
 
 test('answers saved before version 0.9 may repeat event names, so they aren’t sent again', async () => {

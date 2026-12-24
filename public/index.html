@@ -83,18 +83,18 @@
       <h2 id="chatname">Plan with the AI</h2>
       <div id="log" aria-live="polite"></div>
       <div id="chips"></div>
-      <div id="agree" class="stack" hidden>
-        <h3>Before your first message</h3>
-        <p>The AI is included, so there’s nothing to set up. To answer you, each message sends it:</p>
-        <ul><li><b>Health details:</b> your check-in (sleep, HRV and legs), recovery score, training load, and rides with any heart rate and power</li><li><b>Your week:</b> your plan, goals, riding details, travel to work or university, and when your calendar events are</li><li><b>This chat:</b> your recent messages and its answers</li></ul>
-        <p>They go through LegRoom’s own service to an AI that Cloudflare runs, which may be outside the UK. They aren’t used to train AI, or kept once you have your answer unless the law requires it. A random number for this copy of the app goes too, to count your messages for the day. Data from Garmin and other connected services is left out.</p>
-        <label class="tick"><input id="g-titles" type="checkbox"><span>Also send the names of my calendar events</span></label><p class="small">Names can give away more than you mean to, such as a medical appointment or who you’re meeting. The AI works without them.</p>
-        <div class="row"><button type="button" class="go" id="g-yes">I agree, including health details</button></div>
-        <p class="small">You can stop at any time in <a href="#settings">Settings</a>. Everything else in LegRoom works without the AI.</p>
-      </div>
       <form id="ask"><label for="say" class="lab">Your message</label><textarea id="say" maxlength="2000" placeholder="I have an exam on Friday, keep Thursday easy"></textarea>
         <div class="row"><button class="go" id="send">Send</button><button type="button" id="stop" hidden>Stop</button><button type="button" class="bare" id="clear">Clear chat</button></div></form>
       <p id="ainote" class="small"></p>
+      <details id="agree" hidden><summary>Turn on the included AI</summary><div class="stack">
+        <p>For a real conversation, an AI is included. There’s no key or account. Once you agree, each message sends it:</p>
+        <ul><li><b>Health details:</b> your check-in (sleep, HRV and legs), recovery score, fitness and training load, and recent rides: name, date, distance, how they felt, and any heart rate and power</li><li><b>Your week:</b> your plan, goals, riding details, travel to work or university, when your calendar events and regular commitments are, and whether they are draining</li><li><b>This chat:</b> your recent messages and its answers</li></ul>
+        <p>They go through LegRoom’s own service to an AI that Cloudflare runs, which may be outside the UK. They aren’t used to train AI, or kept once you have your answer unless Cloudflare’s legal obligations or commitments require it. A random number for this copy of the app goes too, to count your messages for the day. Data from services you connect, such as Garmin, is left out. Ride files you add yourself are included, even ones saved from a Garmin.</p>
+        <p>LegRoom is made by Johnny, an individual in the UK, who is responsible for this. Read the <a href="https://legroom.me/privacy" target="_blank" rel="noopener">privacy page</a> or write to hello@legroom.me.</p>
+        <label class="tick"><input id="g-titles" type="checkbox"><span>Also send the names of my calendar events and commitments</span></label><p class="small">Names can give away more than you mean to, such as a medical appointment or who you’re meeting. The AI works without them.</p>
+        <div class="row"><button type="button" class="go" id="g-yes">I’m 18 or over and agree to send this, including health details</button></div>
+        <p class="small">Use it to plan your own training, and for nothing unlawful or harmful. You can stop at any time in <a href="#settings">Settings</a>. Everything else in LegRoom works without the AI, and common requests above are answered on this computer.</p>
+      </div></details>
     </section>
   </div>
   <section id="aroundband" class="band"><h2>What your week is planned around</h2><p>Change any of these and the plan updates straight away.</p>

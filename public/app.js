@@ -171,11 +171,12 @@ const CHIPS = ['Build a plan with me, ask me what you need', 'I slept badly and 
 // Without an AI the app only knows common requests, so it offers those.
 const QUICK_HELLO = 'Tell me what’s going on this week, such as a bad night, an exam or less time. I’ll suggest changes, and you decide whether to use them.';
 const QUICK_CHIPS = ['Exam on Friday 9 to 12, keep Thursday easy', 'I slept 5 hours and my legs are heavy', 'I can ride 4 hours this week', 'Why is today planned like this?'];
-const chips = () => (V.ai ? CHIPS : QUICK_CHIPS).map((c, i) => `<button type="button" id="chip-${i}" data-chip>${c}</button>`).join('');
+const talks = () => V.ai && !V.aiAsk; // with an AI, and agreed to where that is needed
+const chips = () => (talks() ? CHIPS : QUICK_CHIPS).map((c, i) => `<button type="button" id="chip-${i}" data-chip>${c}</button>`).join('');
 function log() {
-  $('chatname').textContent = V.ai ? 'Plan with the AI' : 'Tell the planner'; $('toai').textContent = V.ai ? 'Ask the AI' : 'Tell the planner'; $('chat').setAttribute('aria-label', $('chatname').textContent);
+  $('chatname').textContent = talks() ? 'Plan with the AI' : 'Tell the planner'; $('toai').textContent = talks() ? 'Ask the AI' : 'Tell the planner'; $('chat').setAttribute('aria-label', $('chatname').textContent);
   const offers = chips(); if ($('chips').dataset.html !== offers) { $('chips').innerHTML = offers; $('chips').dataset.html = offers; }
-  const list = [{ who: 'ai', text: V.ai ? HELLO : QUICK_HELLO }, ...V.messages, ...(busy ? [{ who: 'me', text: pending }] : [])], L = $('log');
+  const list = [{ who: 'ai', text: talks() ? HELLO : QUICK_HELLO }, ...V.messages, ...(busy ? [{ who: 'me', text: pending }] : [])], L = $('log');
   const html = list.map(m => {
     const offer = !m.notes ? '' : `<div class="offer"><b>${{ open: 'Suggested changes', used: 'Applied', no: 'Not used' }[m.state]}</b><ul>${m.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${m.state !== 'open' ? '' : `<div><b>What would move</b>${m.moves.length ? '<ul>' + m.moves.map(c => `<li>${c.next ? 'Next ' : ''}${c.day}: ${esc(c.to)}</li>`).join('') + '</ul>' : '<p>The sessions stay the same.</p>'}</div><div class="row"><button class="go" data-use="${m.id}">Apply</button><button data-no="${m.id}">No thanks</button></div>`}</div>`;
     return `<div class="msg ${m.who === 'me' ? 'me' : ''}">${esc(m.text)}</div>${offer}`;
@@ -183,15 +184,15 @@ function log() {
   if (L.dataset.html !== html) { L.innerHTML = html; L.dataset.html = html; L.scrollTop = 1e6; }
   $('chips').style.display = V.messages.length || busy ? 'none' : '';
   $('send').disabled = !!busy; $('stop').hidden = !busy; $('clear').hidden = !V.messages.length || !!busy;
-  if (V.aiAsk && $('agree').hidden) $('g-titles').checked = V.aiTitles;
-  $('agree').hidden = !V.aiAsk; $('ask').hidden = $('chips').hidden = !!V.aiAsk; if (V.aiAsk) $('chips').style.display = 'none';
-  if (!V.ai && !$('ainote').textContent) $('ainote').innerHTML = 'This works on your computer without an AI, so it only knows common requests. For a real conversation, add an AI in <a href="#settings">Settings</a>. Some are free.';
+  if (V.aiAsk && $('agree').hidden) { $('g-titles').checked = V.aiTitles; $('agree').open = !V.messages.length; }
+  $('agree').hidden = !V.aiAsk;
+  if (V.aiAsk && !$('ainote').textContent) $('ainote').textContent = 'Until you turn on the AI, common requests are answered on this computer and nothing is sent.';
+  if (!V.ai && !V.aiAsk && !$('ainote').textContent) $('ainote').innerHTML = 'This works on your computer without an AI, so it only knows common requests. For a real conversation, add an AI in <a href="#settings">Settings</a>. Some are free.';
   if (V.ai && $('ainote').querySelector('a')) $('ainote').textContent = '';
   if (V.ai && !V.aiAsk && V.withheld.length && !$('ainote').textContent) $('ainote').innerHTML = `Not shared with the AI: ${V.withheld.map(esc).join(', ')}. See <a href="#settings">Settings</a>.`;
 }
 async function send(text) {
   text = text.trim(); if (!text || busy) return;
-  if (V.aiAsk) { $('say').value = text; $('agree').scrollIntoView({ block: 'center' }); $('g-yes').focus({ preventScroll: true }); return; } // it is still there after agreeing
   const c = busy = new AbortController(); pending = text; $('say').value = ''; $('ainote').textContent = ''; log();
   try { const v = await api('chat', { body: { week, text }, signal: c.signal }); busy = null; take(v); } catch (e) {
     busy = null; $('say').value = text;
@@ -398,7 +399,7 @@ document.addEventListener('click', e => {
   else if (D.ftp) run(async () => { take(await api('estimate', { body: { week } })); await trends(); });
   else if (D.review) { const [n, d] = [D.review.slice(0, -11), D.review.slice(-10)]; location.hash = 'plan'; setTimeout(() => { $('chat').scrollIntoView(); send(`Look back at my ride “${n}” on ${show(d, { day: 'numeric', month: 'long' })}. How did it go, and should anything change?`); }, 300); }
   else if (id === 'g-yes') run(async () => { await api('ai/agree', { body: { on: true, titles: $('g-titles').checked } }); await load(week); $('say').focus(); });
-  else if (id === 'a-use') settings('ai', { body: { provider: 'included' } }).then(s => { if (s?.ai.ask) { location.hash = 'plan'; setTimeout(() => $('chat').scrollIntoView(), 300); } });
+  else if (id === 'a-use') settings('ai', { body: { provider: 'included' } }).then(s => { if (s?.ai.ask) { location.hash = 'plan'; $('agree').open = true; setTimeout(() => $('agree').scrollIntoView(), 300); } });
   else if (id === 'a-stop') settings('ai/agree', { body: { on: false } }).then(s => s && toast('Stopped. Nothing more goes to the AI unless you agree again.'));
   else if (id === 'a-off') settings('ai', { body: { provider: document.querySelector('[name=ai]:checked').value, key: '' } });
   else if (id === 'u-ready') desktop.restart();

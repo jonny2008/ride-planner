@@ -398,7 +398,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
     const on = req.body?.on === true;
     if (on && !known(INCLUDED.id)) throw new UserError('The included AI isn’t available in this version.');
     store.setDoc('aiAgreed', on ? { version: AGREEMENT, at: clock().toISOString() } : {});
-    if (on) { const was = provided().who; store.setDoc('ai', { provider: INCLUDED.id }); otherCompany(INCLUDED, was); if (typeof req.body.titles === 'boolean') store.setDoc('aiTitles', req.body.titles); } else cleanStart();
+    if (on) { if (titles() && req.body.titles !== true) cleanStart(); const was = provided().who; store.setDoc('ai', { provider: INCLUDED.id }); otherCompany(INCLUDED, was); if (typeof req.body.titles === 'boolean') store.setDoc('aiTitles', req.body.titles); } else { cleanStart(); store.setDoc('aiTitles', false); } // agreeing again starts with names off
     res.json(settings());
   });
   app.post('/api/ai/titles', (req, res) => { const on = req.body?.on === true; if (titles() && !on) cleanStart(); store.setDoc('aiTitles', on); res.json(settings()); });
@@ -409,7 +409,6 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
   app.post('/api/chat', async (req, res) => {
     const text = String(req.body?.text ?? '').trim().slice(0, 2000), week = monday(req.body?.week);
     if (!text) throw new UserError('Write a message first.');
-    if (askFirst()) throw new UserError('Read what is sent and agree first.', 403, 'ai_agree');
     if (chatting) throw new UserError('The AI is still answering the last message.', 409);
     chatting = true;
     const stop = new AbortController();
@@ -421,7 +420,7 @@ export function createApp(store, { clock = () => new Date(), ask = coach.ask, we
       const closed = store.messages().filter(m => m.state === 'open');
       closed.forEach(m => store.setMessage(m.id, { changes: m.changes, from: m.from, state: 'no', notes: applyChanges(state, m.changes, ctx(), AI_OPS).notes }));
       id = store.addMessage('me', text);
-      if (!aiReady()) { // no AI set up: common requests are worked out here, and nothing is sent anywhere
+      if (!aiReady() || askFirst()) { // no AI set up, or not agreed to: common requests are worked out here, and nothing is sent anywhere
         const own = quick(text, { today: today(), week: (await see(state, a)).json }), count = applyChanges(state, own.changes, ctx(), AI_OPS).count;
         store.addMessage('ai', own.reply, count ? { changes: own.changes, from: [], state: 'open' } : null);
         cleanStart(); // the reasons may rest on a connected service, so an AI set up later never sees this part of the chat

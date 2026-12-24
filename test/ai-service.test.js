@@ -9,6 +9,8 @@ import { ask } from '../server/coach.js';
 import { datesAgree } from '../server/prompt.js';
 import { INCLUDED } from '../server/providers.js';
 
+process.env.LEGROOM_AI_URL = ''; // the real service is never used in tests
+
 const GOOD = '{"reply":"Rest.","changes":[{"op":"set_session","weekday":"Thursday","date":"2027-01-21","kind":"rest"}]}', WRONG = GOOD.replace('2027-01-21', '2027-01-20');
 const done = (content, finish_reason = 'stop') => ({ choices: [{ finish_reason, message: { content } }] });
 const A = '11111111-1111-4111-8111-111111111111', B = A.replaceAll('1', '2'), data = '<current_data>\n{}\n</current_data>\n\nhi';
@@ -62,5 +64,5 @@ test('the app and the service understand each other', async () => {
     await go(); await assert.rejects(go(), /today’s free messages/);
     s.burst = false; await assert.rejects(go(), /a lot of messages/);
     web.close(); web.closeAllConnections(); await assert.rejects(go(), /couldn’t be reached/);
-  } finally { delete process.env.LEGROOM_AI_URL; web.close(); }
+  } finally { process.env.LEGROOM_AI_URL = ''; web.close(); }
 });

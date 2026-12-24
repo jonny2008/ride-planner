@@ -38,7 +38,7 @@ Use an empty changes list when nothing should change.`;
 // right day with another day's date. It names the day first and `datesAgree` compares the two.
 export const FORMAT = `
 
-Take each date from the list of days in the data, never by counting. Say what you suggest, and never that it is done.
+Take each date from the list of days in the data, never by counting. Add every commitment the rider gives times for with add_event, even when no ride has to move. Say what you suggest ("I suggest adding"), and never that it is done ("I've added").
 
 Answer with one JSON object and nothing else, like this: {"reply": "what you say to the rider", "changes": [{"op": "add_event", "weekday": "Thursday", "date": "2027-03-04", "title": "Exam", "start": "09:00", "end": "11:00", "flag": "yes"}, {"op": "checkin", "sleep": 6, "legs": "ok"}]}. Give each change its "op" and only the fields listed for it, with exactly those names. Leave the others out instead of sending them empty. Put "weekday" before every "date", except for the date of a goal.`;
 
