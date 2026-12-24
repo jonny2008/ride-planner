@@ -21,7 +21,7 @@
 
 <header class="top field">
   <a class="brand" href="#main"><span>%MARK%</span> <small>training planner</small></a>
-  <nav aria-label="Main"><a href="#morning">Today</a><a href="#event">Events</a><a href="#science">Science</a><a href="#data">Your data</a><a href="#questions">Questions</a></nav>
+  <nav aria-label="Main"><a href="#morning">Today</a><a href="#event">Events</a><a href="#science">Science</a><a href="#data">Privacy</a><a href="#questions">Questions</a></nav>
 </header>
 
 <main id="main">
@@ -49,9 +49,13 @@
   </section>
 
   <section class="field band" id="morning">
+    <div class="opening">
+      <h2>Tell it how you slept, and today’s ride can change</h2>
+      <p class="lead">Each morning you give two quick answers, and %NAME% checks the day again. Here is Monday from the week above. Change the answers and see what happens.</p>
+    </div>
     <div class="split">
       <div>
-        <h2 id="call">See what decided today</h2>
+        <h3 id="call">See what decided today</h3>
         <p id="because">Every ride comes with its reasons.</p>
         <form id="checkin">
           <label for="sleep">Sleep last night: <output id="slept" for="sleep"></output></label>
@@ -122,26 +126,41 @@
     <p class="note">Screens from test versions, filled with made-up data.</p>
     <div class="split pair" id="ai">
       <h2>Rather talk it through with an AI?</h2>
-      <p>The chat is optional. Tell it what’s going on and it suggests changes, but nothing moves until you press Apply. You pick the AI company and use your own key. Everything else works without it. <a href="#data">See what it’s sent</a>.</p>
+      <p>The chat is optional. Tell it what’s going on and it suggests changes, but nothing moves until you press Apply. <b>It’s private until you use it:</b> none of your training or calendar goes to an AI until you send a message. Then it goes straight from your device to the company you picked, never through us. Some free ones may train on it. <a href="#data">See what it’s sent</a>.</p>
     </div>
   </section>
 
   <section class="field" id="data">
-    <h2>Your plan is saved on your device</h2>
+    <h2>Private by design. We never see your training.</h2>
+    <ul class="pillars">
+      <li><h3>No account</h3><p>There’s no %NAME% account to sign up for. The optional AI and connected services use your own accounts with them.</p></li>
+      <li><h3>No cloud of ours</h3><p>Your plan, rides and check-ins are saved on your own device. We don’t run a server that holds them, so we only see them if you send them to us.</p></li>
+      <li><h3>You choose what leaves</h3><p>Your data only goes out for things you use, such as a forecast for your town or a message to an AI. The Windows app also checks for updates. It’s all listed below.</p></li>
+    </ul>
+    <h3 class="sub">What it works with</h3>
+    <ul class="works">
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h22v19H5zM5 14h22M11 4v6M21 4v6"/></svg><h4>Outlook</h4><p>Your calendar, by link</p></li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h22v19H5zM5 14h22M11 4v6M21 4v6"/></svg><h4>Google Calendar</h4><p>Your calendar, by link</p></li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8h22v19H5zM5 14h22M11 4v6M21 4v6"/></svg><h4>Apple Calendar</h4><p>By link, or on your iPhone</p></li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4h11l6 6v18H8zM19 4v6h6M12 17h9M12 22h9"/></svg><h4>Garmin</h4><p>Ride and workout files you copy yourself</p></li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 4h11l6 6v18H8zM19 4v6h6M12 17h9M12 22h9"/></svg><h4>Zwift</h4><p>Workout files you copy yourself</p></li>
+      <li><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17h6l4-10 6 19 4-9h6"/></svg><h4>intervals.icu</h4><p>Rides from some services, and it can take your planned sessions</p></li>
+    </ul>
+    <p class="note">In test versions, and not everything is on both apps yet. Workout files are Windows only, and we haven’t tried them on a real Garmin or in Zwift yet. None of these companies has endorsed %NAME%.</p>
     <div class="facts">
       <div><h3>What it reads</h3>
         <dl>
           <dt>Your calendar</dt><dd>On Windows, any calendar with a link, including Outlook, Google and Apple. On iPhone, the calendars already on your phone, if you allow it. It never changes your commitments.</dd>
           <dt>Your mornings</dt><dd>Sleep, legs and, if you know it, heart rate variability (HRV).</dd>
           <dt>Your rides</dt><dd>Ride files you add, folders you choose on Windows, or rides you type in.</dd>
-          <dt>Connected services</dt><dd>Test versions can link to some training services, if you connect them. They can read sleep, HRV and rides, and one can receive your planned sessions. Their data goes to an AI only if you switch it on, and some never does.</dd>
+          <dt>Connected services</dt><dd>Rides, sleep or HRV, depending on the service. Their data goes to an AI only if you switch it on, and some never does.</dd>
           <dt>The weather</dt><dd>The forecast for your town, from Open-Meteo.</dd>
         </dl></div>
       <div><h3>Where it goes</h3>
         <dl>
-          <dt>No account</dt><dd>%NAME% has nothing to sign up for. Your plan, rides and check-ins are saved on your own device. The optional AI needs a key from the company you pick.</dd>
           <dt>Weather</dt><dd>If you look up a town, your search and the town’s location go to Open-Meteo to get the forecast.</dd>
-          <dt>AI, only if you use it</dt><dd>Each message goes to the AI company you picked, with your plan, goals, riding details, travel to work or university (how long it takes and which days you cycle), calendar titles and times, check-in, recovery, training load, rides and recent chat. Some free options may train on it or pass it on. Settings says what each one does.</dd>
+          <dt>AI, only if you use it</dt><dd>It needs a key from the company you pick, which checks it when you save it. Each message then goes to that company, with your plan, goals, riding details, travel to work or university (how long it takes and which days you cycle), calendar titles and times, check-in, recovery, training load, rides and recent chat. Some free options may train on it or pass it on. Settings says what each one does.</dd>
+          <dt>Services you connect</dt><dd>The app contacts them, and any calendar link you add, to fetch your data. If you choose, your planned sessions go to intervals.icu, which can pass them on to a Garmin or Wahoo.</dd>
           <dt>Updates</dt><dd>The Windows app checks GitHub for new versions.</dd>
           <dt>Leaving</dt><dd>You can delete your plan, rides, check-ins and chat from Settings. That can’t take back what was already sent to an AI company or another service. The Windows app can save a copy of your data first. Sessions you downloaded or copied to a device stay there until you delete them.</dd>
         </dl></div>
@@ -172,7 +191,7 @@
   <p>%NAME%, the training planner, is in private testing.</p>
   <a class="btn" href="#week">Change the sample week</a>
   <p class="note legal"><a href="mailto:%CONTACT%">%CONTACT%</a> <a href="privacy.html">Privacy</a></p>
-  <p class="note legal">This site sets no cookies and runs no analytics scripts. Garmin, Strava, Zwift, Hammerhead, Karoo, Wahoo, COROS, Suunto, Polar, Outlook, Google and Windows are trademarks of their owners, who haven’t endorsed %NAME%. Apple and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries.</p>
+  <p class="note legal">This site sets no cookies and runs no analytics scripts. Garmin, Strava, Zwift, Hammerhead, Karoo, Wahoo, COROS, Suunto, Polar, intervals.icu, Outlook, Google and Windows are trademarks of their owners, who haven’t endorsed %NAME%. Apple and iPhone are trademarks of Apple Inc., registered in the U.S. and other countries.</p>
 </footer>
 <script type="module" src="site.js"></script>
 </body>
