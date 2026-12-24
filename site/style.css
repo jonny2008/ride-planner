@@ -133,11 +133,25 @@ legend{padding:0 0 8px}
 #ai p{margin-top:0}
 
 /* Science, data and questions */
-.rules{margin-top:32px;border-top:1.5px solid var(--ink)}
-.rules div{display:grid;gap:4px clamp(24px,5vw,72px);padding:20px 0;border-bottom:1px solid var(--line)}
-.rules dt{font:500 24px/1.25 var(--serif)}
-.rules dd{color:var(--mute);max-width:65ch}
-.rules b{display:block;color:var(--ink);font-weight:600}
+.signpost{margin-top:14px;font-weight:600}
+.signpost a{display:inline-flex;align-items:center;min-height:44px}
+.mark i{display:flex;align-items:flex-end;gap:4px;flex:none}
+.mark i b{border:1.5px solid var(--ink);border-radius:2px;background:none}
+.proof h2{max-width:17ch}
+.tally{font-size:20px;line-height:1.45;color:var(--mute)}
+.tally strong{display:block;margin-bottom:12px;font:500 clamp(60px,8.5vw,112px)/.95 var(--serif);letter-spacing:-.02em;color:var(--ink);white-space:nowrap}
+.scores{margin-top:48px;border-top:1.5px solid var(--ink)}
+.scores>li{display:grid;gap:16px clamp(24px,4vw,56px);padding:28px 0;border-bottom:1px solid var(--line)}
+.scores>li>p{color:var(--mute)}
+.scores>li>p b{color:var(--ink);font-weight:600}
+.scores ul{font-weight:600;line-height:1.35}
+.scores li li+li{margin-top:8px}
+.mark{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:end;align-content:start}
+.mark p{font-size:var(--small);color:var(--mute);white-space:nowrap}
+.mark strong{font:500 60px/.8 var(--serif);color:var(--ink);margin-right:4px}
+.mark i b{width:14px;height:34px}
+.mark i b.on{background:var(--ink)}
+.mark h3{grid-column:1/-1;margin-top:12px;font-size:24px}
 .facts{display:grid;gap:48px clamp(48px,7vw,104px);margin-top:40px}
 .facts h3{padding-bottom:14px;border-bottom:1.5px solid var(--ink)}
 .facts dl{display:grid;grid-template-columns:150px minmax(0,1fr)}
@@ -170,7 +184,8 @@ footer .btn+.legal{margin-top:56px}
   .ask{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
   .screens{grid-template-columns:1.684fr .4924fr .4924fr;gap:28px}
   .screens figure:first-child{grid-column:auto}
-  .rules div{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
+  .proof{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end}
+  .scores>li{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.6fr)}
   .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:1060px){.hero.field{grid-template-columns:minmax(0,1fr)}}

@@ -29,6 +29,7 @@
     <div class="intro">
       <h1>A cycling plan that moves when your week does</h1>
       <p class="lead">%NAME% looks at your calendar, your sleep and the weather, then finds the right ride for each day and a gap to do it in.</p>
+      <p class="signpost"><a href="#science">Science backed: %STUDIED% of %RULES% main rules draw on published studies</a></p>
       <div class="try" id="week">
         <h2>Change this week</h2>
         <div class="chips" id="twists"></div>
@@ -78,15 +79,36 @@
   </section>
 
   <section class="field" id="science">
-    <h2>We say how sure we are</h2>
-    <p class="lead">Fixed training rules build your week. Some rest on published studies and some are our own judgement, so each main rule comes with a rating. Here is one of each.</p>
-    <dl class="rules">
-      <div><dt>Sleep</dt><dd><b>Good evidence</b>Performance is usually worse the day after lost sleep, though it varies a lot between people. After a short night, today’s ride is less likely to be a hard one. Where we draw that line is our own judgement.</dd></div>
-      <div><dt>One or two hard sessions a week</dt><dd><b>Some evidence</b>A few small studies support it. Nobody has shown that two is right for every rider.</dd></div>
-      <div><dt>Longer rides, a step at a time</dt><dd><b>Weak or mixed evidence</b>How much longer each one gets is our guess. The study behind it watched runners, not cyclists.</dd></div>
-      <div><dt>Phases and easier weeks</dt><dd><b>Our judgement</b>An easier fourth week is common coaching practice. We found no trial in endurance athletes that tests it.</dd></div>
-    </dl>
-    <p class="note">The Science page in both apps covers every main rule, with links to the papers where there are any.</p>
+    <div class="split proof">
+      <div>
+        <h2>Science backed, scored, and honest about the gaps</h2>
+        <p class="lead">Fixed training rules build your week. We score the published evidence behind each main rule out of 3, so you can see where it’s strong and where we’re using our own judgement.</p>
+      </div>
+      <p class="tally"><strong>%STUDIED% of %RULES%</strong> main rules draw on published studies. The other %JUDGED% are our own judgement.</p>
+    </div>
+    <ol class="scores">
+      <li>
+        <div class="mark"><p><strong>3</strong> out of 3</p><i aria-hidden="true"><b class="on"></b><b class="on"></b><b class="on"></b></i><h3>Good evidence</h3></div>
+        <ul>%GOOD%</ul>
+        <p><b>Take sleep.</b> Performance is usually worse the day after lost sleep, though it varies a lot between people. After a short night, today’s ride is less likely to be a hard one. Where we draw that line is our own judgement.</p>
+      </li>
+      <li>
+        <div class="mark"><p><strong>2</strong> out of 3</p><i aria-hidden="true"><b class="on"></b><b class="on"></b><b></b></i><h3>Some evidence</h3></div>
+        <ul>%SOME%</ul>
+        <p><b>Take hard sessions.</b> A few small studies support one or two a week. Nobody has shown that two is right for every rider.</p>
+      </li>
+      <li>
+        <div class="mark"><p><strong>1</strong> out of 3</p><i aria-hidden="true"><b class="on"></b><b></b><b></b></i><h3>Weak or mixed evidence</h3></div>
+        <ul>%WEAK%</ul>
+        <p><b>Take longer rides.</b> How much longer each one gets is our guess. The study behind it watched runners, not cyclists.</p>
+      </li>
+      <li>
+        <div class="mark"><p><strong>0</strong> out of 3</p><i aria-hidden="true"><b></b><b></b><b></b></i><h3>Our judgement</h3></div>
+        <ul>%OURS%</ul>
+        <p><b>Take easier weeks.</b> An easier fourth week is common coaching practice. We found no trial in endurance athletes that tests it.</p>
+      </li>
+    </ol>
+    <p class="note">The scores are our own reading of %PAPERS% papers: %FULL% in full, and the summaries of the other %BRIEF%. Most studies are small, and many of the people in them were trained men. The Science page in both apps explains each score and links to every paper.</p>
   </section>
 
   <section class="field pale" id="apps">
