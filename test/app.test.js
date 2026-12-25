@@ -185,6 +185,8 @@ test('the simple settings: town, travel, indoors, and what the AI gets of them',
   v = await set({ op: 'mark_away', id: ev('Seminar').id, away: false }); assert.equal(v.days[2].trips, undefined);
   aiAnswer = { reply: 'Noted.', changes: [{ op: 'profile', travel: 35 }] }; await call('chat', { text: 'My commute is 35 minutes' });
   const sent = JSON.stringify(aiSaw.messages); assert.ok(sent.includes('travel_minutes_each_way') && !sent.includes('Leeds') && !sent.includes('Secret Street') && !/"away"/.test(sent));
+  v = await set({ op: 'profile', weekdayMax: '45' }); assert.equal(v.profile.weekdayMax, 45); assert.ok(v.days.slice(0, 5).every(d => d.min <= 45) && v.around.weekday && 'priorities' in v);
+  v = await set({ op: 'profile', weekdayMax: 50 }); assert.equal(v.profile.weekdayMax, 45, 'only the lengths on offer'); v = await set({ op: 'profile', weekdayMax: 0 }); assert.equal(v.profile.weekdayMax, null);
   v = await set({ op: 'profile', lat: null, travel: null, indoorMax: 9999, wet: 'soup' }); assert.deepEqual([v.profile.lat, v.profile.place, v.profile.travel, v.profile.indoorMax, v.profile.wet], [null, '', null, 300, 'any']);
   await call('feeds/' + s.feeds.at(-1).id, undefined, 'DELETE'); await call('chat', undefined, 'DELETE');
 });
@@ -253,7 +255,7 @@ test('downloads for the trainer and the calendar', async () => {
   assert.match(z, /<workout_file>/); assert.equal([...z.matchAll(/Duration="(\d+)"/g)].reduce((a, m) => a + +m[1], 0), d.segments.reduce((a, s) => a + s[0], 0) * 60);
   assert.equal((await fetch(base + '/api/workout/2027-01-18')).status, 404);
   const c = await (await fetch(base + '/api/calendar')).text(); assert.equal(c.split('BEGIN:VEVENT').length - 1, v.days.filter(x => !x.past && x.start != null).length); assert.ok(c.split('\r\n').every(l => Buffer.byteLength(l) <= 75));
-  assert.match(zwoFor({ ...d, target: 'a < b & "c"' }), /a &lt; b &amp; &quot;c&quot;/); assert.match(icsFor([], now), /END:VCALENDAR/);
+  assert.match(zwoFor({ ...d, target: 'a < b & "c"' }), /a &lt; b &amp; &quot;c&quot;/); assert.match(icsFor([], now), /END:VCALENDAR/); assert.match(icsFor([{ date: '2027-01-19', strength: { start: 420, min: 30 } }], now).replace(/\r\n /g, ''), /SUMMARY:Strength\r\nDESCRIPTION:Two or three leg exercises/);
 });
 
 test('an FTP estimate and swapped days made with a service’s data stay hidden from the AI until that service is shared', async () => {
@@ -693,8 +695,8 @@ test('a ride taken out doesn’t come back another way, unless the rider imports
   assert.equal(s.addRide({ ...r, source: 'garmin', ext: null, name: 'other' }, { quiet: true }).added, false); s.close();
 });
 test('explaining today without an AI repeats nothing worked out from rides', () => {
-  const week = { days: [{ today: true, name: 'Easy ride', min: 60, reasons: [['Building up', 'It aims for about 7.3 hours.'], ['Goal', 'Adds easy time towards 7.3 hours this week.'], ['Calendar', 'Nothing booked.']] }] };
-  const { reply } = quick('why today?', { today: '2027-01-19', week }); assert.ok(!reply.includes('7.3')); assert.match(reply, /Adds easy time this week\.\nCalendar: Nothing booked/);
+  const week = { days: [{ today: true, name: 'Easy ride', min: 60, reasons: [['Building up', 'It aims for about 7.3 hours.'], ['Goal', 'Adds easy time towards 7.3 hours this week.'], ['Calendar', 'Nothing booked.'], ['Why easy', 'It comes the day after a hard ride, so your legs get a break. If you can’t talk in full sentences, slow down.']] }] };
+  const { reply } = quick('why today?', { today: '2027-01-19', week }); assert.ok(!reply.includes('7.3')); assert.match(reply, /Adds easy time this week\.\nCalendar: Nothing booked/); assert.ok(!reply.includes('hard ride')); assert.match(reply, /Why easy: If you can’t talk/);
 });
 test('sync with the iPhone stays out of sight, and can’t be started, until it is switched on', () => alone({}, async ({ at, ask }) => {
   assert.match(await (await fetch(at + '/')).text(), /data-phone="no"/); assert.equal((await ask('link', {})).status, 404);

@@ -57,7 +57,7 @@ test('travel to events away from home is kept free, and the phone tells them apa
   const v = await set({ travel: 40, cycleIn: false, wet: 'none', dark: true, indoorMax: 90 }), [, tue, wed] = v.days;
   assert.deepEqual([tue.events[0].away, wed.events[0].away], [true, false]);
   assert.deepEqual(tue.trips.map(t => [t.start, t.end]), [[500, 540], [1020, 1060]]); assert.equal(wed.trips, undefined);
-  assert.deepEqual(Object.keys(v.around).sort(), ['indoors', 'outside', 'town', 'travel']);
+  assert.deepEqual(Object.keys(v.around).sort(), ['indoors', 'outside', 'town', 'travel', 'weekday']);
   const w = await p.call('POST', '/api/change', { week: next, changes: [{ op: 'mark_away', id: tue.events[0].id, away: false }] });
   assert.equal(w.days[1].trips, undefined);
   assert.equal((await set({ travel: 0 })).profile.travel, null);

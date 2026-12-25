@@ -26,6 +26,7 @@ Update this file when a gap closes, a service is added or terms change. `.claude
 | 25 | The included AI asks riders to say they are 18 or over, as in the tester plan. A rider's own key doesn't ask. If under-18s may use the chat, the ICO's Children's code needs a look first | App | Public release |
 | 26 | Older Wahoo sessions use a .plan format described only by riders, not by Wahoo. MyWhoosh rides are read from the app's own folder on the rider's computer, and Zwift sessions are written to its workout folder. Neither company's terms on this were found. Nothing goes to any of them from LegRoom, and no account or sign-in is used | `server/plan-file.js`, `server/outbox.js`, `server/folders.js` | Public or paid release |
 | 27 | Sync carries check-ins, sleep, HRV and event names between the rider's own two devices. It is built from the platforms' standard encryption (AES-256-GCM), which an App Store or TestFlight upload has to declare for export rules. The app's `ITSAppUsesNonExemptEncryption` answer hasn't been checked against that | iPhone project settings | TestFlight |
+| 28 | "Why is today planned like this?", answered without an AI, saves today's session, whether a ride was recorded and the names of today's calendar events in the chat. Disconnecting a service or removing a calendar doesn't clear those replies. No AI ever sees them, and the rider can clear the chat. Clearing them on disconnecting would close this | `server/quick.js`, `server/app.js` | Testers |
 
 ## What changes with the audience
 

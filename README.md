@@ -83,6 +83,13 @@ Under your week is a short list of things the plan works around. Each is one box
 - **Work or university:** keeps travel time free around anything away from home. Calendar events with a place count by themselves, and you can tick others on the day. If you cycle there, those minutes count towards your weekly hours, except on days with bad weather.
 - **Every week I'm busy:** work, lectures or anything else at a fixed time. Rides go around it, and on any day you can say "Not this week".
 - **Hours you can ride**, and when you like to.
+- **Weekday rides:** the longest one can be. Weekend rides aren't affected.
+
+A hard session that is too long for the weekday limit or the free gap is cut to as little as 45 minutes, with the efforts as hard as before. "All the reasons" says so on that day.
+
+Above your week, the page names the rides that matter most and the one to leave out first if you run out of time.
+
+Setup also offers one or two gym sessions a week. You can add, change or remove them under your goals.
 
 Setup asks how much you ride now. Below six hours a week, the plan starts near that and grows by half an hour, or a tenth, each week until it reaches the hours you asked for. You can change the answer in **Settings, About you**, and the Science page explains it.
 
@@ -125,7 +132,7 @@ Linked calendars are read again while the app is open. If a new, moved or droppe
 ## What goes where
 
 - The week is built on your computer by fixed rules in `shared/engine.js`. The AI only suggests changes, and nothing changes until you press Apply.
-- With no AI in use, chat messages stay on your computer, and an AI you add later never sees that part of the chat. Otherwise, a chat message sends the AI you use (the included one through LegRoom’s own service on Cloudflare, after you agree) your plan, goals, when your calendar events and regular commitments are and whether they are draining, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer, the hours and weather you ride in, how many minutes away work or university is, and on which days you cycle there) and recent chat. The names of calendar events go only if you switch that on. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
+- With no AI in use, chat messages stay on your computer, and an AI you add later never sees that part of the chat. Otherwise, a chat message sends the AI you use (the included one through LegRoom’s own service on Cloudflare, after you agree) your plan, goals, when your calendar events and regular commitments are and whether they are draining, check-in, recovery score, training load, rides, riding details (FTP, power meter, trainer, the hours and weather you ride in, the longest you ride on a weekday and indoors, how many minutes away work or university is, and on which days you cycle there) and recent chat. The names of calendar events go only if you switch that on. Data from each connected service is left out unless you switch it on in Settings, and so is what the plan kept from it: an FTP estimate you accepted, planned sessions you fixed or swapped, and suggestions you applied from an AI that could see it. The server enforces that before each request, and switches it off when you change to another AI company.
 - Claude Opus 5.6 needs 30-day data retention. If it declines a message, another Claude model answers.
 - If you set a town, the name you type and its coordinates, rounded to about a kilometre, go to Open-Meteo for the forecast. That service is free for non-commercial use.
 - The plan only uses whether an event is away from home. The place itself stays in the calendar copy on your computer and in your data download. Your town, event places and your away marks never go to the AI, but the minutes you cycle there and back on each day do.

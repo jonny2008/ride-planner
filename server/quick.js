@@ -31,7 +31,7 @@ export function spanIn(text) {
 const EVENT = /\b(exams?|tests?|interviews?|deadlines?|lectures?|class(?:es)?|labs?|work(?:ing)?|shifts?|meetings?|appointments?|dinner|party|travel(?:ling)?|flight|busy|dentist|doctor)\b/i, DRAINS = /^(exam|interview|shift|travel|flight)/i;
 const hours = v => NUMBERS[v.toLowerCase()] ?? +v.replace(',', '.');
 
-const SAFE = ['Goal', 'Season', 'Your choice', 'Clash', 'Calendar', 'Commitments', 'Travel', 'Weather', 'Daylight', 'Indoors', 'Strength']; // reasons that don't repeat what a service's rides or sleep show
+const SAFE = ['Goal', 'Season', 'Your choice', 'Clash', 'Calendar', 'Commitments', 'Travel', 'Weather', 'Daylight', 'Indoors', 'Strength', 'Length', 'Why easy']; // reasons that don't repeat what a service's rides or sleep show
 // `week` and `next` are the weeks as the rider sees them. Returns what to say and what to suggest.
 export function quick(text, { today, week }) {
   const changes = [], said = [], ask = [], checkin = {};
@@ -63,6 +63,6 @@ export function quick(text, { today, week }) {
   if (changes.length) return { reply: [`Here is what I’d change: ${list}. The rest of the week is planned again around it.`, ...questions].join('\n\n'), changes };
   if (questions.length) return { reply: questions.join('\n\n'), changes };
   // Recovery numbers can come from a connected service, so they aren't copied into the chat, where disconnecting wouldn't delete them.
-  if (/\bwhy\b|\bexplain\b/i.test(text) && now) return { reply: `Today: ${now.past ? 'you’ve already ridden' : now.name + (now.min ? ', ' + dur(now.min) : '')}.\n\n${now.reasons.filter(([a]) => SAFE.includes(a)).map(([a, b]) => `${a}: ${b.replace(/ Your longest in the last 30 days was .*| towards [\d.]+ hours/, '')}`).join('\n')}\n\nRecovery counts too. It is with today’s reasons on the Plan page, and you can press any other day to see its own.`, changes };
+  if (/\bwhy\b|\bexplain\b/i.test(text) && now) return { reply: `Today: ${now.past ? 'you’ve already ridden' : now.name + (now.min ? ', ' + dur(now.min) : '')}.\n\n${now.reasons.filter(([a]) => SAFE.includes(a)).map(([a, b]) => `${a}: ${b.replace(/ Your longest in the last 30 days was .*| towards [\d.]+ hours|It comes the day after a hard ride, so your legs get a break\. /, '')}`).join('\n')}\n\nRecovery counts too. It is with today’s reasons on the Plan page, and you can press any other day to see its own.`, changes };
   return { reply: HELP, changes };
 }

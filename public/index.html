@@ -39,6 +39,7 @@
         <label><input type="radio" name="level" value="lots"><span><b>A lot</b>Six hours a week or more</span></label>
       </div></fieldset>
     <div class="row top"><label>Hours you’d like to ride a week<input id="s-hours" type="number" min="1" max="25" step=".5" value="6" required><small>The plan builds up to this.</small></label><label>Rest days a week<input id="s-rest" type="number" min="0" max="5" value="1" required></label><label>Your town, for the weather<input id="s-town" maxlength="80" placeholder="Optional" autocomplete="off"><small>Sent to Open-Meteo for the forecast.</small></label></div>
+    <div class="row top"><label>Longest weekday ride<select id="s-weekday"><option value="0">As long as my free time</option><option value="45">Up to 45 minutes</option><option value="60">Up to 1 hour</option><option value="90">Up to 1 h 30 min</option></select><small>Hard sessions are shortened to fit.</small></label><label>Gym sessions a week<select id="s-gym"><option value="0">None</option><option value="1">1</option><option value="2">2</option></select><small>30 minutes, for your legs.</small></label></div>
     <fieldset><legend>When are you busy every week?</legend>
       <p class="small">Work or lectures, for example. Tick the days and rides go around them. You can add more, or link your calendar, afterwards.</p>
       <div class="days" id="s-days"></div>
@@ -72,6 +73,7 @@
     <section aria-label="Week">
       <div class="row gap"><h2 id="weekname"></h2><div class="row"><button id="prev" aria-label="Week before">←</button><button id="now">This week</button><button id="next" aria-label="Week after">→</button><button id="undo">Undo</button><button id="toai">Ask the AI</button></div></div>
       <p id="sum"></p>
+      <p id="matters" hidden></p>
       <div id="news" role="status"></div>
       <div id="outdated"></div>
       <div id="changed" role="status"></div>
@@ -106,6 +108,7 @@
       <li><div class="f"><b>Every week I’m busy</b><ul id="a-routine"></ul>
         <details id="a-more"><summary>Add a regular time</summary><form id="routine" class="stack"><label>What is it?<input id="w-title" maxlength="80" placeholder="Work"></label><div class="days" id="w-days"></div><div class="row"><label for="w-from">From</label><input id="w-from" type="time" value="09:00" required><label for="w-to">to</label><input id="w-to" type="time" value="17:00" required></div><button>Add</button></form></details></div><span class="p" id="e-routine"></span></li>
       <li><div class="f"><label for="a-early">I can ride from</label><input type="time" id="a-early" data-set="earliest"><label for="a-late">to</label><input type="time" id="a-late" data-set="latest"><select id="a-prefer" data-set="prefer" aria-label="Best time to ride"><option value="any">at any time</option><option value="morning">best in the morning</option><option value="evening">best in the evening</option></select></div><span class="p"></span></li>
+      <li><div class="f"><label for="a-weekday">On weekdays, a ride can be</label><select id="a-weekday" data-set="weekdayMax"><option value="0">as long as my free time</option><option value="45">up to 45 minutes</option><option value="60">up to 1 hour</option><option value="90">up to 1 h 30 min</option></select></div><span class="p" id="e-weekday"></span></li>
     </ul>
     <div id="moved" role="status"></div>
     <p class="small">What you type as your town, and then its rough position, go to Open-Meteo for the forecast. If you use the AI, it gets these settings and the minutes you cycle on each day, but not your town.</p>

@@ -259,3 +259,43 @@ test('a commitment on one evening leaves the other days alone where the hours st
   }
   assert.deepEqual(Object.keys(E.settle(E.plan({ ...free, locks: { [free.dates[4]]: { kind: 'long', min: 120 } } }))).includes(free.dates[4]), false);
 });
+
+// ---- Short days, key rides and easy days
+const fiveHours = [{ id: 'f', type: 'ftp' }, { id: 'h', type: 'hours', target: 7 }, { id: 'r', type: 'rest', target: 1 }];
+const shortDays = profile => { // about 45 minutes free on a weekday
+  const w = week({ today: -1, check: null, goals: fiveHours, longest: 150 });
+  return { ...w, profile: { ...w.profile, dark: true, trainer: true, ...profile }, days: w.days.map((d, i) => ({ ...d, events: i < 5 ? [{ title: 'Work', start: 0, end: 420 }, { title: 'Work', start: 525, end: 1440 }] : [] })) };
+};
+test('a hard session is cut to fit a short gap, with the efforts as hard as before', () => {
+  const w = shortDays({}), P = E.plan(w), cut = P.days.filter(d => d.short);
+  assert.ok(cut.length, P.days.map(E.label).join());
+  for (const d of cut) {
+    assert.ok(E.KINDS[d.kind].hard && d.min === 45 && d.start === 450 && d.short.why === 'gap', E.label(d));
+    const top = m => Math.max(...E.segments(d.kind, m).map(s => s[1])); assert.equal(top(45), top(E.KINDS[d.kind].min));
+    assert.match(E.reasons(w, P, d.i).find(r => r[0] === 'Length')[1], /^45 min and not .* calendar/);
+  }
+  assert.match(E.around(w, P).weekday, /shortened to fit/);
+});
+test('no weekday ride is longer than the rider wants, and a day with room keeps the whole session', () => {
+  const open = p => { const w = shortDays(p); return { ...w, days: w.days.map(d => ({ ...d, events: [] })) }; };
+  for (const weekdayMax of [45, 60, 90]) { const P = E.plan(open({ weekdayMax })); assert.ok(P.days.slice(0, 5).every(d => d.min <= weekdayMax && d.kind !== 'long'), P.days.map(E.label).join()); assert.ok(P.days.some(d => d.i > 4 && d.kind === 'long')); }
+  assert.ok(E.plan(open({ weekdayMax: 45 })).days.some(d => d.short?.why === 'weekday'));
+  assert.ok(E.plan(open({})).days.every(d => !d.short));
+});
+test('every hard session still has hard efforts at its shortest', () => {
+  for (const [kind, K] of Object.entries(E.KINDS)) if (K.hard) for (let m = E.SHORTEST; m <= K.min; m += 5) { const s = E.segments(kind, m); assert.ok(s.filter(x => x[1] > 80).length >= 2, `${kind} ${m}`); assert.equal(s.reduce((a, x) => a + x[0], 0), m); }
+});
+test('the week says which rides matter most and which to leave out first', () => {
+  const w = shortDays({}), P = E.plan(w), p = E.priorities(w, P), at = date => P.days.find(d => d.date === date);
+  assert.ok(p.key.every(date => E.KINDS[at(date).kind].hard || at(date).kind === 'long')); assert.ok(!E.KINDS[at(p.first).kind].hard && at(p.first).kind !== 'long');
+  assert.match(p.text, /matter most this week\. If you run out of time, leave out /);
+  const all = d => ({ kind: 'recovery', min: 40, i: d, date: w.dates[d] });
+  assert.equal(E.priorities(w, { days: [all(0), all(1)] }), null, 'nothing to say in a week of easy rides');
+  assert.equal(E.priorities(w, { days: [{ ...all(0), locked: true }, { ...all(1), kind: 'vo2' }] }), null, 'a ride the rider fixed is never the one to leave out');
+});
+test('an easy day says what it is easy for', () => {
+  const w = shortDays({}), P = E.plan(w), easy = P.days.filter(d => d.kind === 'endurance' || d.kind === 'recovery');
+  assert.ok(easy.length); for (const d of easy) assert.match(E.reasons(w, P, d.i).find(r => r[0] === 'Why easy')[1], /full sentences/);
+  const day = (i, kind) => ({ i, kind, min: kind === 'rest' ? 0 : 60, date: w.dates[i], start: 450 }), why = (...k) => E.reasons(w, { ...P, days: k.map((x, i) => day(i, x)) }, 1).find(r => r[0] === 'Why easy')[1];
+  assert.match(why('rest', 'endurance', 'vo2'), /tomorrow’s short hard efforts/); assert.match(why('rest', 'endurance', 'rest', 'long'), /Thursday’s long ride/); assert.match(why('climb', 'recovery', 'rest'), /day after your climbing repeats/);
+});

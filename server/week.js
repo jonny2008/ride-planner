@@ -60,7 +60,7 @@ export function view(store, state, monday, opts) {
       })),
       goals: state.goals.map(g => ({ ...g, progress: E.progress(week, P, g) })),
       season: E.season(state.goals, E.iso(opts?.now ?? new Date()), state.profile, week.recent),
-      verdict: E.verdict(week, P), links: E.links(week, P), around: E.around(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup, routine: state.routine ?? [],
+      verdict: E.verdict(week, P), priorities: E.priorities(week, P), links: E.links(week, P), around: E.around(week, P), ways: E.ways(state.profile), profile: state.profile, setup: state.setup, routine: state.routine ?? [],
       askHrv: k?.hrv != null || (state.profile.hrv ?? Object.values(state.checks).some(c => c.hrv != null)), // only for riders who have it
     },
   };

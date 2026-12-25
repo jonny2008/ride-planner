@@ -63,7 +63,7 @@ export function buildMessages(history, thisWeek, nextWeek, extra, keep = 20, tit
   const data = {
     now: `${thisWeek.today} ${hm(thisWeek.now)}`, recovery_out_of_100: thisWeek.check.score, check_in: { sleep_hours: thisWeek.check.sleep, hrv: thisWeek.check.hrv, legs: thisWeek.check.legs },
     training_load: { last_7_days: thisWeek.load.week, usual_week: thisWeek.load.usual, compared_with_usual: thisWeek.load.state ?? 'not enough rides yet' },
-    rider: { ftp: p.ftp, power_meter: p.power, indoor_trainer: p.trainer, rides_between: [hm(p.earliest), hm(p.latest)], prefers: p.prefer, longest_indoor_ride_minutes: p.trainer ? p.indoorMax : null, always_rides_indoors: !!(p.trainer && p.indoors), rides_in_the_dark: !!p.dark, rides_in_rain: p.wet, travel_minutes_each_way: p.travel ?? null, cycles_there: !!(p.travel && p.cycleIn) },
+    rider: { ftp: p.ftp, power_meter: p.power, indoor_trainer: p.trainer, rides_between: [hm(p.earliest), hm(p.latest)], prefers: p.prefer, longest_weekday_ride_minutes: p.weekdayMax ?? null, longest_indoor_ride_minutes: p.trainer ? p.indoorMax : null, always_rides_indoors: !!(p.trainer && p.indoors), rides_in_the_dark: !!p.dark, rides_in_rain: p.wet, travel_minutes_each_way: p.travel ?? null, cycles_there: !!(p.travel && p.cycleIn) },
     goals_in_order: thisWeek.goals.map(({ progress, ...g }) => g), season: thisWeek.season && { event: thisWeek.season.name, date: thisWeek.season.date, this_week: thisWeek.season.weeks[0] }, ...extra, this_week: slim(thisWeek, titles), next_week: slim(nextWeek, titles),
   };
   const turns = history.slice(-keep).map(m => ({

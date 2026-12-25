@@ -13,9 +13,9 @@ const doi = (authors, year, about, id, full = false) => ({ authors, year, about,
 export const TOPICS = [
   {
     id: 'hard', title: 'One or two hard sessions a week', level: 'some', who: 'Cyclists and skiers',
-    does: 'A week with six planned hours or more has up to two hard sessions. From three to six hours it has one, and below that none. Easier weeks, and days when your recovery is low, hold it to one, and riders who are new or ride little have fewer still at first. It avoids putting them on back-to-back days.',
+    does: 'A week with six planned hours or more has up to two hard sessions. From three to six hours it has one, and below that none. Easier weeks, and days when your recovery is low, hold it to one, and riders who are new or ride little have fewer still at first. It avoids putting them on back-to-back days. When a day has no room for all of one, or it is longer than you want on a weekday, it is cut to as little as 45 minutes. The efforts stay as hard, and there can be fewer of them.',
     found: 'In a seven-week study of 35 recreational cyclists, two sessions a week of 4 × 8 minutes improved fitness more than easy riding alone. 4 × 4 and 4 × 16 minutes didn’t clearly beat it. In 15 elite skiers and biathletes, two longer interval sessions a week did better than four shorter ones.',
-    unsure: 'Nobody has shown that two is the right number for every rider. The hour limits and the gap between hard days are our judgement.',
+    unsure: 'Nobody has shown that two is the right number for every rider. The hour limits and the gap between hard days are our judgement. So is cutting a session short, because we haven’t found a study of these sessions cut down.',
     sources: [doi('Seiler and others', 2011, 'Interval length and intensity in cyclists', '10.1111/j.1600-0838.2011.01351.x'), doi('Tønnessen and others', 2020, 'Two or four interval sessions a week', '10.3390/ijerph17093190')],
   },
   {
@@ -24,6 +24,13 @@ export const TOPICS = [
     found: 'Pooled studies compare ways of mixing easy, medium and hard training. One review of 348 athletes found no overall winner. Another found that mostly easy training with some very hard work raised peak oxygen uptake more, mainly in shorter programmes, but did no better on other measures.',
     unsure: 'We found no trial that tests sweet spot sessions as this app sets them. Matching a session to a goal, and the exact interval lengths and watts, is our judgement.',
     sources: [doi('Rosenblat and others', 2025, 'Comparing training mixes, 13 studies', '10.1007/s40279-024-02149-3'), doi('Silva Oliveira and others', 2024, 'Polarized training against other mixes, 17 studies', '10.1007/s40279-024-02034-z', true)],
+  },
+  {
+    id: 'talk', title: 'Talking to check an easy ride is easy', level: 'some', who: 'Mostly highly trained male cyclists',
+    does: 'On an easy day the app says which harder ride it is saving your legs for. It asks you to slow down if you can’t talk in full sentences.',
+    found: 'In 18 highly trained cyclists, talking stopped being comfortable at about the effort where breathing first starts to climb faster than the work, a common upper limit for easy riding. In 12 others, the hardest effort at which they could still talk comfortably was below that point.',
+    unsure: 'The cyclists read a set text aloud in a lab, so it is a rough guide on the road. That an easy day leaves you fresher for the next hard one is common coaching sense, and these studies didn’t test it.',
+    sources: [doi('Rodríguez-Marroyo and others', 2013, 'Talking and effort in 18 cyclists', '10.1519/JSC.0b013e3182736af3'), doi('Gillespie and others', 2015, 'Talking and effort in 12 cyclists', '10.1519/JSC.0000000000000711')],
   },
   {
     id: 'long', title: 'Longer rides, a step at a time', level: 'weak', who: 'Runners, not cyclists',

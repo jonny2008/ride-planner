@@ -203,6 +203,9 @@ private struct AroundView: View {
                     if me.trainer { Stepper(value: Binding(get: { me.indoorMax ?? 120 }, set: { new in Task { await put(["indoorMax": new]) } }), in: 60...300, step: 15) { LabeledContent("For up to", value: Clock.length(me.indoorMax ?? 120)) } }
                 } header: { Heading("Indoors") } footer: { Footnote("\(effect(plan.around?.indoors))") }
                 Section {
+                    Picker("Longest weekday ride", selection: Binding(get: { me.weekdayMax ?? 0 }, set: { new in Task { await put(["weekdayMax": new]) } })) { Text("As long as my free time").tag(0); Text("Up to 45 minutes").tag(45); Text("Up to 1 hour").tag(60); Text("Up to 1 h 30 min").tag(90) }
+                } header: { Heading("Weekdays") } footer: { Footnote("\(effect(plan.around?.weekday))") }
+                Section {
                     Stepper(value: Binding(get: { travel }, set: { new in Task { await put(["travel": new]) } }), in: 0...180, step: 5) { LabeledContent("Each way", value: travel == 0 ? "Not set" : Clock.length(travel)) }
                     if travel > 0 { Toggle("I cycle there and back", isOn: Binding(get: { me.cycleIn ?? false }, set: { on in Task { await put(["cycleIn": on]) } })) }
                 } header: { Heading("Work or university") } footer: { Footnote("\(effect(plan.around?.travel)) If you use the AI, it gets the settings on this page and the minutes you cycle on each day, but not your town.") }
