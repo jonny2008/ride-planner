@@ -8,10 +8,12 @@ struct PlanView: Decodable {
     var days: [Day], goals: [Goal], season: Season?, verdict: Verdict?, profile: Profile
     var askHrv: Bool?
     var setup: Bool, canUndo: Bool, ai: Bool, aiName: String
-    var withheld: [String], messages: [Message], changed: [Change]?, around: Around?
+    var withheld: [String], messages: [Message], changed: [Change]?, around: Around?, priorities: Priorities?
 }
 /// What each setting in "What your week is planned around" is doing to the week, in a few words.
-struct Around: Decodable { var town: String, outside: String, indoors: String, travel: String }
+struct Around: Decodable { var town: String, outside: String, indoors: String, travel: String, weekday: String? }
+/// The rides that matter most this week, and the one to leave out first.
+struct Priorities: Decodable { var text: String }
 /// One input behind today's session. `turned` is true when it really changed the session.
 struct Connection: Decodable, Identifiable, Equatable { var id: String; var name: String; var text: String; var turned: Bool }
 /// Stands in for the connections until they are asked for. See ios/core/shims/engine.js.
@@ -43,7 +45,7 @@ struct Season: Decodable { var name: String; var date: String; var weeks: [Seaso
 struct SeasonWeek: Decodable, Identifiable { var monday: String; var phase: String; var easy: Bool; var hours: Double; var id: String { monday } }
 struct Origins: Decodable { var source: String }
 struct Profile: Decodable { var ftp: Int?; var ftpFrom: [Origins]?; var maxHr: Int?; var power: Bool; var trainer: Bool; var earliest: Int; var latest: Int; var prefer: String; var place: String
-    var lat: Double?, wet: String?, dark: Bool?, indoors: Bool?, indoorMax: Int?, travel: Int?, cycleIn: Bool?
+    var lat: Double?, wet: String?, dark: Bool?, indoors: Bool?, indoorMax: Int?, weekdayMax: Int?, travel: Int?, cycleIn: Bool?
 }
 
 struct Message: Decodable, Identifiable { var id: Int; var who: String; var text: String; var state: String?; var notes: [String]?; var moves: [Move]? }

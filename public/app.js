@@ -71,6 +71,7 @@ function render() {
   $('weekname').textContent = V.thisWeek ? 'Your week' : 'Week of ' + show(V.monday, { day: 'numeric', month: 'long' });
   $('now').disabled = V.thisWeek; $('undo').disabled = !V.canUndo;
   $('sum').textContent = `${dur(V.sum.min)} of riding, ${many(V.sum.hard, 'hard session')}, ${many(V.sum.off, 'day')} off.`;
+  $('matters').hidden = !V.priorities; $('matters').textContent = V.priorities?.text ?? '';
   $('changed').innerHTML = !V.changed ? '' : V.changed.length ? '<b>The plan adjusted</b><br>' + V.changed.map(c => `${c.day}: ${esc(c.from)} is now ${esc(c.to)}`).join('<br>') : 'Saved. The sessions stay the same.';
   $('moved').innerHTML = nearby ? $('changed').innerHTML : ''; // said again beside the simple settings when the change was made there
   $('ics').href = '/api/calendar?week=' + week;
@@ -138,7 +139,7 @@ function drawSeason() {
 function around() {
   const p = V.profile, put = (id, v) => { if (document.activeElement !== $(id) || $(id).matches('select')) $(id).value = v ?? ''; };
   put('a-town', p.place?.split(',')[0]); put('a-wet', p.wet ?? 'light'); put('a-dark', p.dark ? '1' : ''); put('a-in', !p.trainer ? 'no' : p.indoors ? 'always' : 'bad'); put('a-max', p.indoorMax ?? 120);
-  put('a-travel', p.travel); put('a-cycle', p.cycleIn ? '1' : ''); put('a-early', hm(p.earliest)); put('a-late', hm(p.latest)); put('a-prefer', p.prefer);
+  put('a-travel', p.travel); put('a-cycle', p.cycleIn ? '1' : ''); put('a-early', hm(p.earliest)); put('a-late', hm(p.latest)); put('a-prefer', p.prefer); put('a-weekday', p.weekdayMax ?? 0);
   $('a-most').hidden = !p.trainer; $('a-cycle').disabled = !p.travel;
   for (const [k, t] of Object.entries(V.around)) $('e-' + k).textContent = t + '.';
   const span = l => l.length === 7 ? 'Every day' : l.length > 2 && l.at(-1) - l[0] === l.length - 1 ? `${DAYS[l[0]]} to ${DAYS[l.at(-1)]}` : l.map(d => DAYS[d]).join(', ');
@@ -477,10 +478,10 @@ document.addEventListener('submit', async e => {
     if (aim === 'event' && !val('s-edate')) return toast('Add the date of your event.');
     if (busyDays.length && !(mins(val('s-to')) > mins(val('s-from')))) return toast('The end time needs to be after the start time.');
     const town = val('s-town') && (await run(() => api('places?q=' + encodeURIComponent(val('s-town')), { method: 'GET' })))?.[0];
-    await change({ op: 'profile', ftp, level: document.querySelector('[name=level]:checked').value, ...(town ? { lat: town.lat, lon: town.lon, place: town.name } : {}), maxHr: nul('s-hr'), power: $('s-power').checked, trainer: $('s-trainer').checked },
+    await change({ op: 'profile', ftp, level: document.querySelector('[name=level]:checked').value, ...(town ? { lat: town.lat, lon: town.lon, place: town.name } : {}), maxHr: nul('s-hr'), power: $('s-power').checked, trainer: $('s-trainer').checked, weekdayMax: +val('s-weekday') },
       ...(busyDays.length ? [{ op: 'add_routine', title: 'Work or study', days: busyDays, start: val('s-from'), end: val('s-to') }] : []),
       ...(aim === 'ftp' ? [{ op: 'add_goal', type: 'ftp', ...(ftp ? { target: Math.round(ftp * 1.06) } : {}) }] : aim === 'event' ? [{ op: 'add_goal', type: 'event', name: val('s-ename') || 'My event', date: val('s-edate'), start: val('s-estart') || '09:00', minutes: (+val('s-elong') || 4) * 60 }] : aim === 'long' ? [{ op: 'add_goal', type: 'long', target: Math.max(1.5, Math.round(hours * .45 * 2) / 2) }] : []),
-      { op: 'add_goal', type: 'hours', target: hours }, { op: 'add_goal', type: 'rest', target: +val('s-rest') }, { op: 'finish_setup' });
+      { op: 'add_goal', type: 'hours', target: hours }, { op: 'add_goal', type: 'rest', target: +val('s-rest') }, ...(+val('s-gym') ? [{ op: 'add_goal', type: 'strength', target: +val('s-gym') }] : []), { op: 'finish_setup' });
     V.changed = undefined; render(); scrollTo(0, 0);
     toast(val('s-town') && !town ? 'Your week is ready, but that town wasn’t found. Try it again under your week.' : `Your week is ready. Add your calendar${TESTERS ? '' : ' and Garmin'} in Settings to make it yours.`);
   }

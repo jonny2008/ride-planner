@@ -9,7 +9,7 @@ const ORDER = ['garmin', 'polar', 'whoop']; // when two services have the same n
 
 export const freshState = () => ({
   v: 1, setup: false,
-  profile: { ftp: null, maxHr: null, power: false, trainer: false, earliest: 390, latest: 1290, prefer: 'any', place: '', lat: null, lon: null, wet: 'light', dark: false, indoors: false, indoorMax: 120, travel: null, cycleIn: false, level: null, levelFrom: null, hrv: null },
+  profile: { ftp: null, maxHr: null, power: false, trainer: false, earliest: 390, latest: 1290, prefer: 'any', place: '', lat: null, lon: null, wet: 'light', dark: false, indoors: false, indoorMax: 120, weekdayMax: null, travel: null, cycleIn: false, level: null, levelFrom: null, hrv: null },
   goals: [], locks: {}, skips: {}, events: [], routine: [], marks: {}, away: {}, checks: {},
 });
 

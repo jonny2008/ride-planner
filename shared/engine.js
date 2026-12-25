@@ -23,6 +23,7 @@ export const KINDS = {
   event: { name: 'Event day', min: 240, fixed: true }, // placed by an event goal, never picked by hand
 };
 export const INDOOR_MAX = 120; // the longest a ride is planned for indoors, until the rider says otherwise
+export const SHORTEST = 45; // the shortest a hard session or an endurance ride is cut to when there isn't time for all of it
 export const GOAL_LIMITS = { hours: [1, 25], ftp: [80, 500], rest: [0, 5], long: [1, 8], strength: [1, 3] };
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -219,6 +220,16 @@ function fit(week, i, kind, min) {
   return { ...place(week, i, kind, most), min: most, cut: min };
 }
 
+// The same for a day that is short of time: no longer than the rider has said for a weekday, and a hard session or an hour's ride gives up minutes before it is dropped.
+function squeeze(week, i, kind, ask) {
+  const most = i < 5 && week.profile.weekdayMax || Infinity, full = Math.min(ask, most);
+  if (kind === 'long' && full < ask) return null;
+  let p = fit(week, i, kind, full), min = full;
+  if (KINDS[kind].hard || kind === 'endurance' && full <= 60) while (!p && min - 5 >= SHORTEST) p = fit(week, i, kind, min -= 5);
+  if (!p || p.cut || p.min >= ask || !KINDS[kind].hard) return p;
+  return { ...p, short: { from: ask, why: p.min < full ? 'gap' : 'weekday' }, lost: full - p.min };
+}
+
 // A commitment that lands on one ride shouldn't shuffle the days around it, so what the rider had already seen gets a small head start.
 // It is worth less than any rule about tiredness, weather, rest or how hard sessions are spaced.
 const KEEP = 5;
@@ -246,12 +257,14 @@ export function plan(week) {
     const list = [{ ...base, kind: 'rest', min: 0, start: null, light: true, q: (worn ? 8 : 0) + keep('rest', 0) }];
     const tryKinds = [['recovery', 40], ...(b.ride < 90 ? [...new Set([45, b.ride])] : [60, 90]).map(m => ['endurance', m]), ...b.keys.map(k => [k, KINDS[k].min])];
     if (b.wantLong) tryKinds.push(['long', b.longMin]);
+    const had = new Set();
     for (const [kind, ask] of tryKinds) {
       if (eve(b, week.dates[i]) && (ask > 60 || KINDS[kind].hard)) continue; // the day before an event stays easy
-      const p = fit(week, i, kind, ask);
-      if (!p) continue;
+      const p = squeeze(week, i, kind, ask);
+      if (!p || had.has(kind + p.min)) continue;
+      had.add(kind + p.min);
       const min = p.min, hard = KINDS[kind].hard;
-      let q = p.q / 2 + keep(kind, min);
+      let q = p.q / 2 + keep(kind, min) - (p.lost ?? 0) / 5; // better on a day with time for all of it
       if (hard || kind === 'long') {
         if (tired) q -= 10 + tired * 2;
         if (draining) q -= 16;
@@ -260,7 +273,7 @@ export function plan(week) {
       if (kind === 'long') q += (i > 4 ? 6 : -6) - (p.light || p.inside || week.profile.dark ? 0 : 20) - (p.bad ? 8 : 0);
       if (kind === 'endurance' && worn) q -= (10 + worn) * min / 60;
       if (kind === 'recovery') q += worn ? 6 : -4;
-      list.push({ ...base, kind, min, start: p.start, inside: p.inside, light: p.light, bad: p.bad, ...(p.cut ? { cut: p.cut } : {}), q });
+      list.push({ ...base, kind, min, start: p.start, inside: p.inside, light: p.light, bad: p.bad, ...(p.cut ? { cut: p.cut } : {}), ...(p.short ? { short: p.short } : {}), q });
     }
     opts.push(list);
   }
@@ -308,8 +321,19 @@ export function verdict(week, { days }) {
   return { call, title: { push: 'Push today', hold: 'Hold back today', rest: 'Rest today' }[call], text: why };
 }
 
+// Which rides still to come matter most, and which one to leave out first when the week gets busy.
+// The hard sessions and the long ride come first. Of the easy rides, the shortest goes first, and the later one when they are as long.
+export function priorities(week, { days }) {
+  const open = days.filter(d => !d.past && d.min && d.kind !== 'event');
+  const key = open.filter(d => KINDS[d.kind].hard || d.kind === 'long'), easy = open.filter(d => !key.includes(d) && !d.locked).sort((a, b) => a.min - b.min || b.i - a.i);
+  if (!key.length || !easy.length) return null;
+  return { key: key.map(d => d.date), first: easy[0].date, text: `${list(key.map(d => `${DAYS[d.i]}’s ${inText(d)}`))} ${key.length > 1 ? 'matter' : 'matters'} most this week. If you run out of time, leave out ${DAYS[easy[0].i]}’s ${inText(easy[0])} first.` };
+}
+const inText = d => ({ recovery: 'recovery spin', endurance: 'endurance ride', sweetspot: 'sweet spot session', threshold: 'threshold session', vo2: 'short hard efforts', climb: 'climbing repeats', long: 'long ride', event: 'event' })[d.kind];
+
 // Strength fits around the riding: never the day before a hard or long ride, and spread through the week.
 export const STRENGTH_MIN = 30;
+export const STRENGTH_HOW = 'two or three leg exercises, such as squats and single-leg presses, 3 sets of 4 to 10. Start light and learn the movement, then build up to heavy weights over several weeks. Get someone to check your technique before adding weight, and stop if it hurts.';
 function addStrength(week, b, days) {
   const goal = week.goals.find(g => g.type === 'strength');
   if (!goal || b.phase?.left === 0) return;
@@ -392,6 +416,15 @@ export function target(profile, kind, min) {
 
 export const label = d => d.past ? (d.min ? `${dur(d.min)} ridden` : 'No ride recorded') : d.min ? `${KINDS[d.kind].name}, ${dur(d.min)}` : KINDS[d.kind].name;
 
+// An easy ride says what it is saving the legs for, and how to tell when it has stopped being easy.
+function whyEasy({ days }, i) {
+  const big = d => d && (KINDS[d.kind]?.hard || ['hard', 'long', 'event'].includes(d.kind)), next = days.slice(i + 1, i + 4).find(big), last = days[i - 1];
+  const when = next && (next.i === i + 1 ? 'tomorrow' : DAYS[next.i]);
+  return (next ? `It leaves your legs fresher for ${when === 'tomorrow' ? 'tomorrow’s' : when + '’s'} ${inText(next)}.` : big(last) && last.min ? `It comes the day after ${last.past ? 'a hard ride' : inText(last) === 'event' ? 'your event' : `your ${inText(last)}`}, so your legs get a break.` : 'Riding every day hard would leave you too tired for the sessions that count.')
+    + ' If you can’t talk in full sentences, slow down, even if it feels too slow.';
+}
+const hardParts = (kind, min) => segments(kind, min).filter(s => s[1] > 80).length;
+
 // Each reason is [label, text], plus the id of its entry in science.js when there is research behind the rule.
 export function reasons(week, P, i) {
   const x = P.days[i], b = P.brief, day = week.days[i], out = [];
@@ -427,7 +460,8 @@ export function reasons(week, P, i) {
     else if (over) out.push(['Weather', `${skyLine(over)}. This fits around it.`]);
     if (!x.light && !always && !(x.inside && x.bad)) out.push(['Daylight', ...(x.inside ? ['Some of this would be in the dark, so it’s indoors.' + gap, 'indoor'] : ['Some of this ride is in the dark, so take lights.'])]);
   } else if (over && over.kind !== 'rain' && !week.profile.trainer && !x.locked) out.push(['Weather', `${skyLine(over)}, and you haven’t said you can ride indoors.`]);
-  if (x.strength) out.push(['Strength', `${STRENGTH_MIN} minutes at ${hm(x.strength.start)}: two or three leg exercises, such as squats and single-leg presses, 3 sets of 4 to 10. Start light and learn the movement, then build up to heavy weights over several weeks. Get someone to check your technique before adding weight, and stop if it hurts.`, 'strength']);
+  if (x.short) out.push(['Length', `${dur(x.min)} and not ${dur(x.short.from)}, because ${x.short.why === 'gap' ? 'that is the most that fits around your calendar' : 'that is the longest you ride on a weekday'}. It has ${hardParts(x.kind, x.min) < hardParts(x.kind, x.short.from) ? 'fewer hard efforts' : 'less easy riding around the hard efforts'}, each as hard as before.`, 'hard']);
+  if (x.strength) out.push(['Strength', `${STRENGTH_MIN} minutes at ${hm(x.strength.start)}: ${STRENGTH_HOW}`, 'strength']);
   if (b.phase && x.kind !== 'rest') out.push(['Season', b.phase.easy ? 'An easier week, so tiredness from the last few can clear.' : { base: 'Base phase: steady work that everything else builds on.', build: 'Build phase: harder sessions aimed at your event.', peak: 'Peak phase: sharp and specific.', taper: 'Taper: about half the riding with the hard efforts kept in, so you arrive fresh.' }[b.phase.phase], b.phase.phase === 'taper' ? 'taper' : 'season']);
   if (b.building && x.kind !== 'rest' && !x.locked) out.push(['Building up', `This week starts from what you ride now and aims for about ${+(b.target / 60).toFixed(1)} hours. Each week can be a little longer, up to your ${+(b.building / 60).toFixed(1)}.`, 'start']);
   const L = b.lead;
@@ -435,6 +469,7 @@ export function reasons(week, P, i) {
   else if (x.kind === 'long') out.push(['Goal', 'The biggest ride of the week, for endurance.' + (x.cut ? x.inside ? '' : ` It is ${dur(x.min)} and not ${dur(x.cut)}, so that it fits outside.` : x.locked || b.longMin >= b.longAim ? '' : week.longest == null ? ` It builds up from what you ride now, and not straight to ${dur(b.longAim)}.` : ` Your longest in the last 30 days was ${dur(week.longest)}, so this ${b.longMin > week.longest + 15 && b.longMin === 90 ? `is the shortest long ride the app plans, and not ${dur(b.longAim)}. Cut it short if it’s too much.` : `goes a step further and not straight to ${dur(b.longAim)}.`}`), 'long']);
   else if (x.kind === 'rest' && !x.locked) out.push(['Goal', b.taper ? 'Your event is close, so a day off helps you arrive fresh.' : 'A day off, so tiredness from training can clear.', b.taper ? 'taper' : 'rest']);
   else if (x.kind === 'endurance') out.push(['Goal', `Adds easy time towards ${+(b.target / 60).toFixed(1)} hours this week.`, 'easy']);
+  if (x.kind === 'endurance' || x.kind === 'recovery') out.push(['Why easy', whyEasy(P, i), 'talk']);
   return out;
 }
 
@@ -472,6 +507,7 @@ export function around(week, P) {
   const legs = D.flatMap(d => d.trips ?? []), cycled = D.reduce((a, d) => a + (d.commute ?? 0), 0), left = D.filter(d => d.trips?.some(l => l.bad)).length;
   return {
     town: p.lat == null ? 'Adds the weather and your own daylight hours' : !known.length ? (week.silent ? 'The weather service isn’t answering. Your plan carries on without it' : 'There is no forecast for these days') : Object.entries(bad).map(([k, d]) => `${SKY[k]} on ${list(d)}`).join('. ') || 'Nothing in the forecast gets in the way',
+    weekday: ((n, most) => n ? `${count(n, 'hard session')} shortened to fit` : most ? 'Nothing had to be shortened this week' : 'Hard sessions get shorter when a day has no room for all of one')(open.filter(d => d.short).length, p.weekdayMax),
     outside: `${count(open.length - inside, 'session')} outdoors`,
     indoors: p.trainer ? `${count(inside, 'session')} indoors` : 'Bad weather can move or drop a session',
     travel: !p.travel ? 'Keeps your travel time free' : !legs.length ? 'Nothing here is marked as away from home yet. Pick a day in your week to mark it' : p.cycleIn ? `${dur(cycled)} of riding there and back${left ? `, leaving out ${count(left, 'day')} with bad weather` : ''}` : `Travel is kept free on ${count(D.filter(d => d.trips).length, 'day')}`,

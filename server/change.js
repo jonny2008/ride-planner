@@ -154,6 +154,7 @@ const ops = {
     if (['any', 'morning', 'evening'].includes(c.prefer)) p.prefer = c.prefer;
     if (['none', 'light', 'any'].includes(c.wet)) p.wet = c.wet;
     if (number(c.indoorMax)) p.indoorMax = clamp(Math.round(number(c.indoorMax) / 15) * 15, 60, 300);
+    if (c.weekdayMax === null || number(c.weekdayMax) === 0) p.weekdayMax = null; else if ([45, 60, 90].includes(number(c.weekdayMax))) p.weekdayMax = number(c.weekdayMax);
     if (c.travel === null || number(c.travel) === 0) p.travel = null; else if (number(c.travel)) p.travel = clamp(Math.round(number(c.travel)), 5, 180);
     const a = toMin(c.earliest) ?? p.earliest, b = toMin(c.latest) ?? p.latest;
     if (b - a >= 60) { p.earliest = a; p.latest = b; }

@@ -1,6 +1,6 @@
 // Downloads: a session as a .zwo workout for Zwift and similar apps, and a week as a calendar file. fit.js makes the .fit ones.
 import { NAME } from './name.js';
-import { KINDS, addDays, hm, stepsText } from '../shared/engine.js';
+import { KINDS, STRENGTH_HOW, addDays, hm, stepsText } from '../shared/engine.js';
 
 const xml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]);
 // `flat` steps the warm-up and cool-down up and down in blocks. MyWhoosh's workout builder can show a slope differently from the ride itself.
@@ -23,7 +23,7 @@ export function icsFor(days, now, way = 'effort') {
   for (const d of days) {
     if (d.past) continue;
     if (d.start != null) add('ride', d.date, d.start, d.min, d.name, d.fixed ? d.target : `${d.target}\n\n${stepsText(d.steps, way)}`);
-    if (d.strength) add('strength', d.date, d.strength.start, d.strength.min, 'Strength', '30 minutes');
+    if (d.strength) add('strength', d.date, d.strength.start, d.strength.min, 'Strength', STRENGTH_HOW[0].toUpperCase() + STRENGTH_HOW.slice(1));
   }
   return [...out, 'END:VCALENDAR', ''].map(fold).join('\r\n');
 }
